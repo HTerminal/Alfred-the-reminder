@@ -3,6 +3,14 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] — 2026-12-04
+
+### Fixed
+- **Text set to a size other than a built-in font (14/16/20/24/28/36/48) did not
+  appear on the device.** LVGL refuses to draw scaled (zoomed) widgets unless
+  `LV_COLOR_SCREEN_TRANSP` is enabled in `lv_conf.h`; it is now on, so any pixel
+  size from the screen designer is drawn.
+
 ## [1.5.0] — 2026-12-04
 
 ### Added
@@ -183,6 +191,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.5.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.5.1
 [1.5.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.5.0
 [1.4.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.4.0
 [1.3.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.3.0
