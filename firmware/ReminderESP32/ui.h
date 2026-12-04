@@ -11,7 +11,7 @@ void ui_set_theme(int theme);   // 0 = big clock + small "up next"; 1 = big "up 
 //   g_layout[0] = home, "clock first" theme      g_layout[1] = home, "next event first" theme
 //   g_layout[2] = the full-screen alert (uses EL_HDR = top label, EL_ICON, EL_ETIME, EL_ENAME)
 //   x = horizontal CENTRE of the element (0..240), y = its top edge (0..280)
-//   size = text height in px (14/16/20/24/28/36/48), or the image's width in px
+//   size = text height in px (any value 8..240), or the image's width in px
 //   color = 0xRRGGBB text colour (unused for images; alert time uses the reminder's accent)
 enum { EL_CLOCK, EL_DATE, EL_HDR, EL_ICON, EL_ETIME, EL_ENAME, EL_COUNT };
 enum { LAYOUT_HOME0, LAYOUT_HOME1, LAYOUT_ALERT, LAYOUT_COUNT };

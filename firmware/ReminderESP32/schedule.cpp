@@ -42,7 +42,7 @@ void layout_from_json(JsonVariant v) {
     UiElem &u = g_layout[t][i];
     u.x = (int16_t)clampi(e[0] | (int)u.x, 0, LCD_W);
     u.y = (int16_t)clampi(e[1] | (int)u.y, 0, LCD_H - 8);
-    u.size = (uint8_t)clampi(e[2] | (int)u.size, 14, 196);
+    u.size = (uint8_t)clampi(e[2] | (int)u.size, 8, 240);
     u.show = (e[3] | 1) ? 1 : 0;
     if (e.size() >= 5) u.color = (uint32_t)(e[4] | (long)u.color) & 0xFFFFFF;
   }

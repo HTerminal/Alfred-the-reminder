@@ -3,6 +3,27 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-04
+
+### Added
+- **Free sizes in the screen designer.** Text and images take any pixel size
+  (type a number, 8–240) instead of a fixed list, so times and names can be far
+  bigger than 48 px. Sizes that are not a built-in font face are drawn by scaling
+  the nearest face.
+- **Any audio file can be uploaded.** The web page converts it to the device's
+  format (16 kHz mono WAV) in the browser before upload.
+
+### Changed
+- **A reminder with its own sound plays only that sound** — the chime no longer
+  plays first. Reminders without a sound still play the chime.
+- LVGL now allocates from the system heap (`LV_MEM_CUSTOM 1`) instead of a fixed
+  48 KB pool, which the scaled text needs.
+
+### Fixed
+- **Stereo or 44.1/48 kHz WAV files played wrongly** (slow and distorted): the
+  player assumed 16 kHz mono. It now reads the file's real format, mixes stereo
+  down and resamples.
+
 ## [1.3.0] — 2026-12-04
 
 ### Added
@@ -150,6 +171,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.4.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.4.0
 [1.3.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.3.0
 [1.2.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.2.0
 [1.1.2]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.2

@@ -106,7 +106,8 @@ input[type=file]{font-size:14px;padding:9px}
 .el.ic{width:104px;height:104px;border-radius:22px;background:linear-gradient(135deg,#f2c14e,#f2994a);display:flex;align-items:center;justify-content:center;font-size:13px;color:#3a2606;font-weight:700}
 .elbar{display:flex;align-items:center;gap:10px;margin-top:12px}
 .elbar b{flex:1;font-size:15px}
-.elbar select{width:auto;min-width:104px}
+.elbar input[type=number]{width:84px;flex:none;text-align:center}
+.elbar small{color:var(--dim);font-size:12px;margin-left:-4px}
 .elbar input[type=color]{width:48px;flex:none;padding:4px}
 /* fab, save bar, tabs, sheet, toast */
 .fab{position:fixed;right:18px;bottom:calc(var(--tab) + 18px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;border-radius:20px;background:var(--acc);color:#06140c;font-size:30px;line-height:1;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none}
@@ -152,9 +153,9 @@ input[type=file]{font-size:14px;padding:9px}
  <div class=sec>Screen designer</div>
  <div class=card>
   <div class=seg id=dvw><button data-v=0 class=on>Home screen</button><button data-v=1>Alert screen</button></div>
-  <p class=hint>This is what the device shows. <b>Drag</b> anything to move it. <b>Tap</b> it to change its size or colour, or to hide it.</p>
+  <p class=hint>This is what the device shows. <b>Drag</b> anything to move it. <b>Tap</b> it to set its size (any number of pixels) or colour, or to hide it.</p>
   <div class=devw id=devw><div class=dev id=dev></div></div>
-  <div class=elbar><b id=elN></b><input type=color id=elC aria-label=Colour><select id=elS aria-label=Size></select><button class=tg id=elV aria-label="Show or hide"></button></div>
+  <div class=elbar><b id=elN></b><input type=color id=elC aria-label=Colour><input type=number id=elS min=8 max=240 inputmode=numeric aria-label="Size in pixels"><small>px</small><button class=tg id=elV aria-label="Show or hide"></button></div>
   <input id=elT maxlength=19 placeholder="Label text" aria-label="Label text" style=margin-top:10px>
   <p class=hint id=elH></p>
   <button class="btn w" style=margin-top:12px onclick=resetLay()>Reset this screen to default</button>
@@ -201,9 +202,9 @@ input[type=file]{font-size:14px;padding:9px}
 <section class=page id=p3>
  <div class=sec>Sounds</div>
  <div class=card>
-  <input type=file id=f accept=".wav,.mp3">
+  <input type=file id=f accept="audio/*,.wav,.mp3,.m4a,.ogg">
   <button class="btn w" style=margin-top:10px onclick=upSound()>Upload sound</button>
-  <p class=hint>16&nbsp;kHz mono WAV plays best.</p>
+  <p class=hint>Any audio file works &mdash; it is converted to the device&rsquo;s format (16&nbsp;kHz mono WAV) in your browser before upload.</p>
   <div id=sounds style=margin-top:10px></div>
  </div>
  <div class=sec>Icon images</div>
@@ -270,7 +271,7 @@ input[type=file]{font-size:14px;padding:9px}
   <option value=10>10 seconds</option><option value=20>20 seconds</option><option value=30>30 seconds</option><option value=60>1 minute</option>
   <option value=120>2 minutes</option><option value=180>3 minutes</option><option value=300>5 minutes</option></select></div>
  <div class=two>
-  <div id=eSoundW><label class=f>Voice / sound</label><select id=eSound></select></div>
+  <div id=eSoundW><label class=f>Sound</label><select id=eSound></select></div>
   <div><label class=f>Icon</label><select id=eIcon></select></div>
  </div>
  <div class=acts><button class="btn d" onclick=delRem()>Delete</button><button class=btn onclick=testRem()>Test</button><button class="btn p" onclick=closeSheet()>Done</button></div>
@@ -318,7 +319,7 @@ function openRem(i){cur=i;let r=S.reminders[i];
  $('eRep').value=REPS.includes(r.rep)?r.rep:-1;$('eCus').value=r.rep||45;
  $('eUntil').value=m2t(r.until<0?1439:r.until);$('eUntilM').value=r.until==-2?1:0;
  let sn=(r.sound||'').replace('/sounds/','');
- $('eSound').innerHTML='<option value="">Chime only</option>'+SOUNDS.map(x=>`<option${x==sn?' selected':''}>${esc(x)}</option>`).join('');
+ $('eSound').innerHTML='<option value="">Default chime</option>'+SOUNDS.map(x=>`<option${x==sn?' selected':''}>${esc(x)}</option>`).join('');
  $('eIcon').innerHTML=`<option value="">No image (big text)</option>`+ICONS.map(x=>`<option${x==r.icon?' selected':''}>${esc(x)}</option>`).join('');
  $('eSecs').value=[10,20,30,60,120,180,300].reduce((a,b)=>Math.abs(b-r.secs)<Math.abs(a-r.secs)?b:a);
  sheetUI();$('shade').classList.add('on');$('sheet').classList.add('on')}
@@ -326,7 +327,7 @@ function sheetUI(){let r=S.reminders[cur];if(!r)return;
  $('eRepX').style.display=r.rep?'':'none';$('eUntil').style.display=r.until==-2?'none':'';$('eCusW').style.visibility=$('eRep').value==-1?'':'hidden';
  seg($('eSnd'),r.snd);$('eWait').classList.toggle('on',!!r.wait);
  $('eSoundW').style.visibility=r.snd==2?'hidden':'';
- $('eSndH').textContent=['Rings 10 s on, 10 s off until dismissed.','Plays the chime and sound one time, then stays quiet.','No sound at all — the screen just shows the reminder.'][r.snd];
+ $('eSndH').textContent=['Rings 10 s on, 10 s off until dismissed.','Plays the sound one time, then stays quiet.','No sound at all — the screen just shows the reminder.'][r.snd];
  $('eSecsW').style.display=r.wait?'none':'';
  $('eWaitH').textContent=r.wait?'Stays on the display until you tap the device.':'Leaves the display by itself — choose how long below.'}
 function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on');cur=-1;renderRems()}
@@ -356,7 +357,6 @@ const DEF=[[[108,40,48,1,CW],[120,100,16,1,CD],[56,150,14,1,CD],[64,166,104,1,0]
  [[72,252,20,1,CW],[168,256,14,1,CD],[120,40,14,1,CD],[120,112,104,1,0],[108,56,48,1,CW],[120,222,20,1,CW]],
  [[0,0,14,0,0],[0,0,14,0,0],[120,4,14,1,CD],[120,28,196,1,0],[120,226,20,1,CW],[120,252,16,1,CW]]];
 const ELN=[['Current time','Date','Label','Event image','Event time','Event name'],['','','Top label','Alert image','Alert time','Alert name']];
-const SIZES=[14,16,20,24,28,36,48],ISZ=[[48,64,80,104,128,160],[96,128,160,196]];
 let view=0,sel=0,drag=null,K=1;
 const li=()=>view?2:(S.theme||0),lay=()=>S.layout[li()];
 const hex=c=>'#'+('00000'+(c>>>0).toString(16)).slice(-6);
@@ -372,16 +372,16 @@ function renderDev(){let L=lay(),h='';if(view&&sel<2)sel=3;
  }else{h+='<div class=fx style="inset:0;border:2px solid #f2c14e;border-radius:34px"></div>';
   h+=el(2,'',tx(2)+';letter-spacing:4px','REMINDER')+img+el(4,'',`font-size:${L[4][2]}px;color:#f2c14e`,'10:30 AM')+el(5,'',tx(5)+blk(5)+';white-space:normal','Breakfast')}
  $('dev').innerHTML=h;
- let e=L[sel],isImg=sel==3,opts=isImg?ISZ[view]:SIZES;if(!opts.includes(e[2]))opts=[...opts,e[2]].sort((a,b)=>a-b);
- $('elN').textContent=ELN[view][sel];
- $('elS').innerHTML=opts.map(x=>`<option value=${x}>${isImg?x+' px':'Size '+x}</option>`).join('');$('elS').value=e[2];
+ let e=L[sel],isImg=sel==3;
+ $('elN').textContent=ELN[view][sel];if(document.activeElement!=$('elS'))$('elS').value=e[2];
  $('elC').style.display=isImg||(view&&sel==4)?'none':'';$('elC').value=hex(e[4]);
  $('elT').style.display=!view&&sel==2?'':'none';if(document.activeElement!=$('elT'))$('elT').value=S.hdr;
  $('elV').classList.toggle('on',!!e[3]);
  $('elH').textContent=(e[3]?'Shown':'Hidden on the device')+' · position '+e[0]+', '+e[1]+(view&&sel==4?' · uses each reminder’s own colour':'')}
 function fitDev(){let w=$('devw').parentNode.clientWidth-28;if(w<=0)return;K=Math.min(1.3,w/240);$('dev').style.transform='scale('+K+')';$('devw').style.width=240*K+'px';$('devw').style.height=280*K+'px'}
 segOn($('dvw'),v=>{view=v;sel=v?3:0;renderDev()});
-$('elS').onchange=e=>{lay()[sel][2]=+e.target.value;dirty();renderDev()};
+$('elS').oninput=e=>{let v=Math.round(+e.target.value);if(!(v>=8))return;lay()[sel][2]=Math.min(240,v);dirty();renderDev()};
+$('elS').onblur=()=>{$('elS').value=lay()[sel][2]};
 $('elC').oninput=e=>{lay()[sel][4]=parseInt(e.target.value.slice(1),16);dirty();renderDev()};
 $('elT').oninput=e=>{S.hdr=e.target.value;dirty();renderDev()};
 $('elV').onclick=()=>{let L=lay()[sel];L[3]=L[3]?0:1;dirty();renderDev()};
@@ -419,8 +419,19 @@ function renderMedia(){$('sounds').innerHTML=SOUNDS.length?SOUNDS.map(x=>fileRow
  $('images').innerHTML=IMAGES.length?IMAGES.map(x=>fileRow(x,'image')).join(''):'<p class=hint>No images uploaded yet.</p>'}
 async function delFile(t,n){if(!confirm('Delete '+n+' from the device?'))return;await post('/api/delete',{type:t,file:n});refreshFiles()}
 async function refreshFiles(){let s=await(await fetch('/api/state')).json();SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];renderMedia()}
+/* any audio the browser can decode (wav, mp3, m4a, ogg…) -> 16 kHz mono 16-bit WAV, the format the device plays */
+async function toWav16(f){let AC=window.AudioContext||window.webkitAudioContext,OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ let ac=new AC(),src=await ac.decodeAudioData(await f.arrayBuffer());ac.close();
+ let oc=new OC(1,Math.max(1,Math.ceil(src.duration*16000)),16000),n=oc.createBufferSource();n.buffer=src;n.connect(oc.destination);n.start();
+ let d=(await oc.startRendering()).getChannelData(0),v=new DataView(new ArrayBuffer(44+d.length*2)),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+d.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,d.length*2,true);
+ for(let i=0;i<d.length;i++){let x=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}
+ return new Blob([v],{type:'audio/wav'})}
 async function upSound(){let f=$('f').files[0];if(!f){toast('Choose a file first');return}
- let fd=new FormData();fd.append('f',f,f.name);toast('Uploading…');await fetch('/api/upload',{method:'POST',body:fd});$('f').value='';await refreshFiles();toast('Sound uploaded')}
+ let name=(f.name.replace(/\.[^.]+$/,'').replace(/[^a-z0-9_-]/gi,'')||'sound').slice(0,24)+'.wav',body=f;
+ toast('Converting…');try{body=await toWav16(f)}catch(e){name=f.name}
+ let fd=new FormData();fd.append('f',body,name);toast('Uploading…');await fetch('/api/upload',{method:'POST',body:fd});$('f').value='';await refreshFiles();toast('Sound uploaded')}
 async function upImg(){let f=$('img').files[0];if(!f){toast('Choose an image first');return}
  let nm=(f.name.replace(/\.[^.]+$/,'').replace(/[^a-z0-9]/gi,'')||'img').slice(0,24);
  let bm=await createImageBitmap(f);toast('Converting…');

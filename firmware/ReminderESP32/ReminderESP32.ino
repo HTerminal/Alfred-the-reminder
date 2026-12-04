@@ -345,12 +345,11 @@ static void noteSupersede() {
 
 #define REMINDER_CHIME "/sounds/chime.wav"
 
-// Ring (chime) first, THEN the spoken prompt. Falls back to a generated chime.
+// A reminder with its own sound plays ONLY that sound; one without plays the chime.
+// Falls back to a generated chime if the file is missing.
 static void playReminderAudio() {
   if (!haveAudio) return;
-  bool ok = currentSound ? audio_play_seq(REMINDER_CHIME, currentSound)  // chime -> voice
-                         : audio_play_file(REMINDER_CHIME);              // chime only
-  if (!ok) audio_chime();
+  if (!audio_play_file(currentSound ? currentSound : REMINDER_CHIME)) audio_chime();
 }
 
 static void startAlert(const Rem &r, AlertKind kind, int dispMin) {

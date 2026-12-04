@@ -82,67 +82,116 @@ static bool s_nextIcon = true;      // the "up next" reminder has an icon to sho
 
 void ui_layout_defaults() { memcpy(g_layout, LAYOUT_DEFAULT, sizeof(g_layout)); }
 
-// nearest built-in Montserrat face at or below the requested pixel size
-static const lv_font_t *font_px(int px) {
-  if (px >= 48) return &lv_font_montserrat_48;
-#if LV_FONT_MONTSERRAT_36
-  if (px >= 36) return &lv_font_montserrat_36;
-#endif
-  if (px >= 28) return &lv_font_montserrat_28;
+// ---- text at ANY pixel size ----
+// Only a handful of Montserrat faces are compiled in. An exact match is drawn as it
+// is; any other size is drawn with the next face up and scaled down (stays crisp),
+// or with the 48 px face scaled up for sizes beyond it (LVGL transform zoom).
+struct Face { uint8_t px; const lv_font_t *f; };
+static const Face FACES[] = {
+  {14, &lv_font_montserrat_14}, {16, &lv_font_montserrat_16}, {20, &lv_font_montserrat_20},
 #if LV_FONT_MONTSERRAT_24
-  if (px >= 24) return &lv_font_montserrat_24;
+  {24, &lv_font_montserrat_24},
 #endif
-  if (px >= 20) return &lv_font_montserrat_20;
-  if (px >= 16) return &lv_font_montserrat_16;
-  return &lv_font_montserrat_14;
+  {28, &lv_font_montserrat_28},
+#if LV_FONT_MONTSERRAT_36
+  {36, &lv_font_montserrat_36},
+#endif
+  {48, &lv_font_montserrat_48},
+};
+static const int NFACES = sizeof(FACES) / sizeof(FACES[0]);
+
+// largest built-in face at or below px (no scaling) — used for the small AM/PM
+static const lv_font_t *font_px(int px) {
+  const lv_font_t *f = FACES[0].f;
+  for (int i = 0; i < NFACES; i++) if (FACES[i].px <= px) f = FACES[i].f;
+  return f;
+}
+
+// face + zoom (256 = 1:1) that together give text `px` high
+static const lv_font_t *font_zoom(int px, int *zoom) {
+  if (px < 8) px = 8;
+  const Face *f = &FACES[NFACES - 1];
+  for (int i = 0; i < NFACES; i++) if (FACES[i].px >= px) { f = &FACES[i]; break; }
+  *zoom = px * 256 / f->px;
+  return f->f;
 }
 
 static void set_shown(lv_obj_t *o, bool on) {
   if (on) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
-// A time = big digits centred on e.x, with a small AM/PM hanging off the right.
-static void place_time(lv_obj_t *digits, lv_obj_t *ampm, const UiElem &e) {
-  bool big = e.size >= 36;
-  set_shown(digits, e.show); set_shown(ampm, e.show);
-  lv_obj_set_style_text_font(digits, font_px(e.size), 0);
-  lv_obj_set_style_text_color(digits, lv_color_hex(e.color), 0);
-  lv_obj_set_style_text_font(ampm, font_px(big ? 20 : 14), 0);
-  lv_obj_align(digits, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y);
-  lv_obj_align_to(ampm, digits, LV_ALIGN_OUT_RIGHT_BOTTOM, big ? 6 : 4, big ? -(e.size / 5) : -(e.size / 12));
+// set a label's text only when it changed (a zoomed label is costly to redraw every second)
+static void set_text(lv_obj_t *l, const char *t) {
+  if (strcmp(lv_label_get_text(l), t) != 0) lv_label_set_text(l, t);
 }
 
-static void place_label(lv_obj_t *l, const UiElem &e) {
+// keep the zoom pivot on the label's top-centre, so it grows/shrinks around its anchor
+static void pivot_top_centre(lv_obj_t *l, int w) {
+  if (lv_obj_get_style_transform_pivot_x(l, 0) != w / 2) lv_obj_set_style_transform_pivot_x(l, w / 2, 0);
+  if (lv_obj_get_style_transform_pivot_y(l, 0) != 0)     lv_obj_set_style_transform_pivot_y(l, 0, 0);
+}
+
+// font, colour, zoom and visibility — only needed when the layout changes
+static void style_text(lv_obj_t *l, const UiElem &e) {
+  int z; const lv_font_t *f = font_zoom(e.size, &z);
   set_shown(l, e.show);
-  lv_obj_set_style_text_font(l, font_px(e.size), 0);
+  lv_obj_set_style_text_font(l, f, 0);
   lv_obj_set_style_text_color(l, lv_color_hex(e.color), 0);
+  lv_obj_set_style_transform_zoom(l, z, 0);
+}
+
+// position a single-line label: centred on e.x, top at e.y (cheap; safe to call every update)
+static void pos_label(lv_obj_t *l, const UiElem &e) {
   lv_obj_align(l, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y);
+  lv_obj_update_layout(l);                               // make the label's width current
+  pivot_top_centre(l, lv_obj_get_width(l));
+}
+
+static void place_label(lv_obj_t *l, const UiElem &e) { style_text(l, e); pos_label(l, e); }
+
+// A time = big digits centred on e.x, with a small AM/PM hanging off their right edge.
+static const lv_font_t *ampm_font(const UiElem &e) { return font_px(e.size >= 72 ? 28 : e.size >= 36 ? 20 : 14); }
+static void pos_time(lv_obj_t *digits, lv_obj_t *ampm, const UiElem &e) {
+  int z; font_zoom(e.size, &z);
+  pos_label(digits, e);
+  int sw = lv_obj_get_width(digits) * z / 256, sh = lv_obj_get_height(digits) * z / 256;   // size as drawn
+  bool big = e.size >= 36;
+  lv_obj_align(ampm, LV_ALIGN_TOP_LEFT, e.x + sw / 2 + (big ? 6 : 4),
+               e.y + sh - lv_font_get_line_height(ampm_font(e)) - (big ? e.size / 5 : e.size / 12));
+}
+static void place_time(lv_obj_t *digits, lv_obj_t *ampm, const UiElem &e) {
+  style_text(digits, e);
+  set_shown(ampm, e.show);
+  lv_obj_set_style_text_font(ampm, ampm_font(e), 0);
+  pos_time(digits, ampm, e);
 }
 
 // An image drawn e.size px wide (zoomed from its native size), centred on e.x with
 // its visible top edge at e.y. The object box stays `native` px, so shift it to suit.
 static void place_img(lv_obj_t *img, const UiElem &e, int native) {
-  int sz = e.size < 24 ? native : e.size;
+  int sz = e.size < 16 ? native : e.size;
   lv_img_set_zoom(img, (uint16_t)(sz * 256 / native));
   lv_obj_align(img, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y + (sz - native) / 2);
 }
 
 // A wrapped, centred text block: as wide as fits symmetrically around e.x, at most
 // `maxLines` lines (and never past the bottom of the panel), then "...".
+// The box is laid out in the face's own pixels and then zoomed, so divide by the zoom.
 static void place_block(lv_obj_t *l, const UiElem &e, int maxLines) {
+  int z; const lv_font_t *f = font_zoom(e.size, &z);
   int half = e.x < LCD_W - e.x ? e.x : LCD_W - e.x;
-  int w = 2 * half - 8; if (w < 48) w = 48;
-  const lv_font_t *f = font_px(e.size);
+  int avail = 2 * half - 8; if (avail < 48) avail = 48;
+  int w  = avail * 256 / z;
   int lh = lv_font_get_line_height(f);
-  int room = (LCD_H - e.y) / lh;
+  int drawn = lh * z / 256; if (drawn < 1) drawn = 1;
+  int room = (LCD_H - e.y) / drawn;
   if (maxLines > room) maxLines = room < 1 ? 1 : room;
-  set_shown(l, e.show);
-  lv_obj_set_style_text_font(l, f, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(e.color), 0);
+  style_text(l, e);
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
   lv_obj_set_size(l, w, maxLines * lh);
   lv_obj_align(l, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y);
+  pivot_top_centre(l, w);
 }
 
 void ui_apply_layout() {
@@ -328,10 +377,11 @@ void ui_init() {
 
 // ---------------------------------------------------------------------
 void ui_update_clock(const char *hhmm, const char *ampm, const char *date) {
-  lv_label_set_text(lbl_clock, hhmm);
-  lv_label_set_text(lbl_ampm, ampm);
-  lv_label_set_text(lbl_date, date);
-  place_time(lbl_clock, lbl_ampm, g_layout[s_theme][EL_CLOCK]);   // digit width changed -> re-hang AM/PM
+  set_text(lbl_clock, hhmm);
+  set_text(lbl_ampm, ampm);
+  set_text(lbl_date, date);
+  pos_time(lbl_clock, lbl_ampm, g_layout[s_theme][EL_CLOCK]);     // digit width changed -> re-hang AM/PM
+  pos_label(lbl_date, g_layout[s_theme][EL_DATE]);
 }
 
 // If `icon` is an "L:/..." file path, read the whole .bin into the given RAM buffer
@@ -381,10 +431,14 @@ void ui_update_next(const void *icon, const char *timestr, const char *name) {
   char t[16]; strncpy(t, timestr, sizeof(t) - 1); t[sizeof(t) - 1] = 0;
   char *sp = strchr(t, ' ');
   if (sp) *sp = 0;
-  lv_label_set_text(lbl_next_time, t);
-  lv_label_set_text(lbl_next_ampm, sp ? sp + 1 : "");
-  place_time(lbl_next_time, lbl_next_ampm, g_layout[s_theme][EL_ETIME]);
-  lv_label_set_text(lbl_next_name, name);
+  set_text(lbl_next_time, t);
+  set_text(lbl_next_ampm, sp ? sp + 1 : "");
+  pos_time(lbl_next_time, lbl_next_ampm, g_layout[s_theme][EL_ETIME]);
+  static char lastName[40] = "\x01";               // the label itself gets "..." edits, so keep our own copy
+  if (strcmp(lastName, name) != 0) {
+    strncpy(lastName, name, sizeof(lastName) - 1); lastName[sizeof(lastName) - 1] = 0;
+    lv_label_set_text(lbl_next_name, name);
+  }
 }
 
 void ui_update_status(const char *text) {
@@ -614,6 +668,9 @@ void ui_show_alert(const void *icon, const char *pill,
     // ---- no image: fill the freed space with large, easy-to-read text ----
     lv_obj_add_flag(alert_icon, LV_OBJ_FLAG_HIDDEN);
     set_shown(alert_pill, true); set_shown(alert_time, true); set_shown(alert_name, true);
+    lv_obj_set_style_transform_zoom(alert_pill, 256, 0);
+    lv_obj_set_style_transform_zoom(alert_time, 256, 0);
+    lv_obj_set_style_transform_zoom(alert_name, 256, 0);
     lv_obj_set_style_text_font(alert_pill, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(alert_pill, lv_color_hex(COL_DIM), 0);
     lv_obj_align(alert_pill, LV_ALIGN_TOP_MID, 0, 4);
@@ -629,6 +686,10 @@ void ui_show_alert(const void *icon, const char *pill,
 
   lv_label_set_text(alert_time, timestr);
   lv_label_set_text(alert_name, name);
+  if (icon) {                                      // text widths changed -> re-centre the zoom pivots
+    pos_label(alert_pill, g_layout[LAYOUT_ALERT][EL_HDR]);
+    pos_label(alert_time, g_layout[LAYOUT_ALERT][EL_ETIME]);
+  }
   lv_obj_set_style_text_color(alert_time, lv_color_hex(accent ? accent : COL_ACCENT), 0);
   lv_obj_set_style_border_color(alert_layer, lv_color_hex(accent ? accent : COL_ACCENT), 0);
   lv_obj_clear_flag(alert_layer, LV_OBJ_FLAG_HIDDEN);

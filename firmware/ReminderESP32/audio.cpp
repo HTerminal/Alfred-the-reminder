@@ -115,28 +115,54 @@ void audio_dingdong() {
 // the main loop (LVGL, wiggle, tap) runs in the gaps — no underruns, no glitches.
 // Stream one WAV file to I2S (blocks until finished or stopReq).
 static void streamOne(const char *path) {
-  static int16_t mono[512];
+  // Handles any 16-bit PCM WAV: stereo is mixed down and other sample rates are
+  // resampled (nearest sample) to the codec's AUDIO_RATE, so a 44.1/48 kHz or
+  // stereo upload still plays at the right speed. 16 kHz mono sounds best.
+  static int16_t in[512];
   static int16_t stereo[1024];
   File f = LittleFS.open(path, "r");
   if (!f) return;
 
   char tag[4]; uint32_t len = 0, remaining = 0;
+  uint16_t ch = 1, bits = 16; uint32_t rate = AUDIO_RATE;
   bool ok = (f.read((uint8_t *)tag, 4) == 4 && memcmp(tag, "RIFF", 4) == 0);
   if (ok) { f.read((uint8_t *)&len, 4); ok = (f.read((uint8_t *)tag, 4) == 4 && memcmp(tag, "WAVE", 4) == 0); }
   while (ok && f.available() >= 8) {
     f.read((uint8_t *)tag, 4); f.read((uint8_t *)&len, 4);
     if (memcmp(tag, "data", 4) == 0) { remaining = len; break; }
-    f.seek(f.position() + len);
+    uint32_t next = f.position() + len + (len & 1);          // chunks are word-aligned
+    if (memcmp(tag, "fmt ", 4) == 0 && len >= 16) {
+      uint8_t b[16]; f.read(b, 16);
+      ch   = b[2] | (b[3] << 8);
+      rate = b[4] | (b[5] << 8) | (b[6] << 16) | ((uint32_t)b[7] << 24);
+      bits = b[14] | (b[15] << 8);
+    }
+    f.seek(next);
   }
-  while (remaining > 0 && !stopReq) {
-    uint32_t want = remaining < sizeof(mono) ? remaining : sizeof(mono);
-    int n = f.read((uint8_t *)mono, want);
-    if (n <= 0) break;
-    int samples = n / 2;
-    for (int i = 0; i < samples; i++) { stereo[2 * i] = mono[i]; stereo[2 * i + 1] = mono[i]; }
-    i2s.write((uint8_t *)stereo, samples * 2 * sizeof(int16_t));
+  if (bits != 16 || ch < 1 || ch > 2 || rate < 4000 || rate > 96000) {
+    Serial.printf("[audio] %s: unsupported WAV (%u-bit, %u ch, %u Hz)\n", path, bits, ch, (unsigned)rate);
+    remaining = 0;
+  }
+  const uint32_t frameBytes = 2 * ch;
+  uint32_t acc = 0; int out = 0;
+  while (remaining >= frameBytes && !stopReq) {
+    uint32_t want = remaining < sizeof(in) ? remaining : sizeof(in);
+    want -= want % frameBytes;
+    int n = f.read((uint8_t *)in, want);
+    if (n < (int)frameBytes) break;
+    int frames = n / frameBytes;
+    for (int i = 0; i < frames && !stopReq; i++) {
+      int16_t s = ch == 2 ? (int16_t)(((int)in[2 * i] + (int)in[2 * i + 1]) / 2) : in[i];
+      acc += AUDIO_RATE;
+      while (acc >= rate) {                       // emit 0, 1 or more output samples per input frame
+        acc -= rate;
+        stereo[2 * out] = s; stereo[2 * out + 1] = s;
+        if (++out == 512) { i2s.write((uint8_t *)stereo, out * 2 * sizeof(int16_t)); out = 0; }
+      }
+    }
     remaining -= n;
   }
+  if (out && !stopReq) i2s.write((uint8_t *)stereo, out * 2 * sizeof(int16_t));
   f.close();
 }
 
