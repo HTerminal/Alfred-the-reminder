@@ -3,6 +3,13 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] — 2026-12-04
+
+### Added
+- **"Forever" for repeating reminders.** *Repeat until* can now be set to
+  *Forever (day & night)* instead of a time — the reminder keeps repeating right
+  round the clock, every day, with no end time.
+
 ## [1.1.0] — 2026-12-04
 
 ### Added
@@ -97,6 +104,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.1.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.1
 [1.1.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.0
 [1.0.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.0.1
 [1.0.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.0.0

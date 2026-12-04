@@ -234,7 +234,8 @@ input[type=file]{font-size:14px;padding:9px}
  </div>
  <div class=two id=eRepX>
   <div id=eCusW><label class=f>Every &hellip; minutes</label><input type=number id=eCus min=1 max=1440 inputmode=numeric></div>
-  <div><label class=f>Repeat until</label><input type=time id=eUntil></div>
+  <div><label class=f>Repeat until</label><select id=eUntilM><option value=0>A set time</option><option value=1>Forever (day &amp; night)</option></select>
+   <input type=time id=eUntil style=margin-top:8px></div>
  </div>
  <label class=f>Alert</label>
  <div class=seg id=eSnd><button data-v=0>Keep ringing</button><button data-v=1>Ring once</button><button data-v=2>Silent</button></div>
@@ -276,7 +277,7 @@ function segOn(el,cb){el.onclick=e=>{let b=e.target.closest('button');if(!b)retu
 function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60+R[a].m-R[b].h*60-R[b].m);
  $('sub').textContent=R.length+' reminder'+(R.length==1?'':'s')+' on this device';
  $('rems').innerHTML=ix.length?ix.map(i=>{let r=R[i],t=t12(r.h*60+r.m),c='';
-  c+=`<span class="chip${r.rep?' a':''}">${repTxt(r.rep)}${r.rep?' until '+t12(r.until<0?1439:r.until).join(' '):''}</span>`;
+  c+=`<span class="chip${r.rep?' a':''}">${repTxt(r.rep)}${!r.rep?'':r.until==-2?', forever':' until '+t12(r.until<0?1439:r.until).join(' ')}</span>`;
   c+=`<span class=chip>${['Keeps ringing','Rings once','Silent'][r.snd]}</span>`;
   if(!r.wait)c+='<span class=chip>Hides by itself</span>';
   return `<button class=rem onclick=openRem(${i})><div class=t>${t[0]}<small>${t[1]}</small></div><div class=b><div class=n>${esc(r.name||'Untitled')}</div><div class=chips>${c}</div></div><div class=chev>&rsaquo;</div></button>`}).join('')
@@ -286,13 +287,13 @@ function addRem(){if(S.reminders.length>=24){toast('Limit is 24 reminders');retu
 function openRem(i){cur=i;let r=S.reminders[i];
  $('eName').value=r.name;$('eTime').value=pad(r.h)+':'+pad(r.m);
  $('eRep').value=REPS.includes(r.rep)?r.rep:-1;$('eCus').value=r.rep||45;
- $('eUntil').value=m2t(r.until<0?1439:r.until);
+ $('eUntil').value=m2t(r.until<0?1439:r.until);$('eUntilM').value=r.until==-2?1:0;
  let sn=(r.sound||'').replace('/sounds/','');
  $('eSound').innerHTML='<option value="">Chime only</option>'+SOUNDS.map(x=>`<option${x==sn?' selected':''}>${esc(x)}</option>`).join('');
  $('eIcon').innerHTML=`<option value="">No image (big text)</option>`+ICONS.map(x=>`<option${x==r.icon?' selected':''}>${esc(x)}</option>`).join('');
  sheetUI();$('shade').classList.add('on');$('sheet').classList.add('on')}
 function sheetUI(){let r=S.reminders[cur];if(!r)return;
- $('eRepX').style.display=r.rep?'':'none';$('eCusW').style.visibility=$('eRep').value==-1?'':'hidden';
+ $('eRepX').style.display=r.rep?'':'none';$('eUntil').style.display=r.until==-2?'none':'';$('eCusW').style.visibility=$('eRep').value==-1?'':'hidden';
  seg($('eSnd'),r.snd);$('eWait').classList.toggle('on',!!r.wait);
  $('eSoundW').style.visibility=r.snd==2?'hidden':'';
  $('eSndH').textContent=['Rings 10 s on, 10 s off until dismissed.','Plays the chime and sound one time, then stays quiet.','No sound at all — the screen just shows the reminder.'][r.snd];
@@ -305,6 +306,7 @@ $('eTime').onchange=ed((r,v)=>{if(!v)return;let p=v.split(':');r.h=+p[0];r.m=+p[
 $('eRep').onchange=ed((r,v)=>{r.rep=v==-1?Math.max(1,+$('eCus').value||45):+v;if(r.rep&&r.until<0)r.until=1439});
 $('eCus').oninput=ed((r,v)=>r.rep=Math.min(1440,Math.max(1,+v||1)));
 $('eUntil').onchange=ed((r,v)=>{if(v)r.until=t2m(v)});
+$('eUntilM').onchange=ed((r,v)=>r.until=v==1?-2:t2m($('eUntil').value||'23:59'));
 $('eSound').onchange=ed((r,v)=>r.sound=v?'/sounds/'+v:'');
 $('eIcon').onchange=ed((r,v)=>r.icon=v);
 segOn($('eSnd'),v=>{let r=S.reminders[cur];if(r){r.snd=v;dirty();sheetUI()}});

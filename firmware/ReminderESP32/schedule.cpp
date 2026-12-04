@@ -29,7 +29,7 @@ void rem_from_json(Rem &r, JsonObject o) {
   strncpy(r.icon,  o["icon"]  | "milk", sizeof(r.icon)  - 1); r.icon[sizeof(r.icon) - 1]   = 0;
   r.repeatMin = (uint16_t)clampi(o["rep"] | 0, 0, 1440);
   int u = o["until"] | -1;
-  r.until = (u < 0 || u > 1439) ? -1 : (int16_t)u;
+  r.until = (u == -2) ? -2 : (u < 0 || u > 1439) ? -1 : (int16_t)u;   // -2 = forever, -1 = end of day
   r.snd  = (uint8_t)clampi(o["snd"] | 0, 0, 2);
   r.wait = (o["wait"] | 1) ? 1 : 0;
 }
@@ -43,6 +43,7 @@ void rem_to_json(const Rem &r, JsonObject o) {
 // How long after its start time a repeating reminder keeps repeating (minutes).
 static int rem_span(const Rem &r) {
   if (!r.repeatMin) return 0;
+  if (r.until == -2) return 1439;               // forever: keeps repeating right round the clock
   int s = r.hour * 60 + r.minute;
   int u = r.until < 0 ? 1439 : r.until;
   return (u - s + 1440) % 1440;                 // an "until" before the start wraps past midnight

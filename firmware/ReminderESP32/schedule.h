@@ -12,7 +12,7 @@ struct Rem {
   char     icon[32];     // icon key: built-in name, or uploaded "<file>.bin" (needs room for the full name)
   uint32_t accent;       // 0xRRGGBB
   uint16_t repeatMin;    // 0 = once a day; else repeat every N minutes from hour:minute ...
-  int16_t  until;        // ... up to this minute-of-day (-1 = end of the day, 23:59)
+  int16_t  until;        // ... up to this minute-of-day (-1 = end of the day, 23:59; -2 = forever, round the clock)
   uint8_t  snd;          // AlertSound: 0 = ring until dismissed, 1 = ring once, 2 = silent (display only)
   uint8_t  wait;         // 1 = stay on screen until tapped; 0 = hide by itself after g_autoHideSecs
 };
