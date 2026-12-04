@@ -21,6 +21,8 @@ extern char   g_hdrText[20];    // the home screen's small label above the next 
 void ui_layout_defaults();      // reset every screen to its built-in layout
 void ui_apply_layout();         // re-place everything from g_layout (current theme)
 
+void ui_fs_init();   // register the LittleFS driver with LVGL (drive 'L')
+
 // Home screen updaters. `icon` may be a built-in lv_img_dsc_t* OR a path string
 // like "L:/images/x.bin" (lv_img_set_src accepts either).
 void ui_update_clock(const char *hhmm, const char *ampm, const char *date);
