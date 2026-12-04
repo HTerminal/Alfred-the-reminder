@@ -16,6 +16,52 @@ int      g_battDispOff   = 10;    // low-battery: force Display-Off at/below thi
 int      g_battDeepSleep = 0;     // low-battery: force Deep-Sleep at/below this % (0 = off)
 int      g_wifiMode      = 0;     // 0 = always on; 1 = sync-then-off (keep ESP-NOW)
 int      g_wakeupMode    = 0;     // 1 = wake-up mode (silent "Awake?" prompt, shifts reminders on tap)
+int      g_theme         = 0;     // 0 = clock-first home screen; 1 = next-reminder-first
+int      g_doorbellMode  = 0;     // 0 = ring + show; 1 = silent (show only); 2 = off
+int      g_autoHideSecs  = 30;    // auto-hide time for reminders that don't wait for a tap
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+void rem_from_json(Rem &r, JsonObject o) {
+  r.hour = clampi(o["h"] | 0, 0, 23); r.minute = clampi(o["m"] | 0, 0, 59);
+  strncpy(r.name,  o["name"]  | "",     sizeof(r.name)  - 1); r.name[sizeof(r.name) - 1]   = 0;
+  strncpy(r.sound, o["sound"] | "",     sizeof(r.sound) - 1); r.sound[sizeof(r.sound) - 1] = 0;
+  strncpy(r.icon,  o["icon"]  | "milk", sizeof(r.icon)  - 1); r.icon[sizeof(r.icon) - 1]   = 0;
+  r.repeatMin = (uint16_t)clampi(o["rep"] | 0, 0, 1440);
+  int u = o["until"] | -1;
+  r.until = (u < 0 || u > 1439) ? -1 : (int16_t)u;
+  r.snd  = (uint8_t)clampi(o["snd"] | 0, 0, 2);
+  r.wait = (o["wait"] | 1) ? 1 : 0;
+}
+
+void rem_to_json(const Rem &r, JsonObject o) {
+  o["h"] = r.hour; o["m"] = r.minute;
+  o["name"] = r.name; o["sound"] = r.sound; o["icon"] = r.icon;
+  o["rep"] = r.repeatMin; o["until"] = r.until; o["snd"] = r.snd; o["wait"] = r.wait;
+}
+
+// How long after its start time a repeating reminder keeps repeating (minutes).
+static int rem_span(const Rem &r) {
+  if (!r.repeatMin) return 0;
+  int s = r.hour * 60 + r.minute;
+  int u = r.until < 0 ? 1439 : r.until;
+  return (u - s + 1440) % 1440;                 // an "until" before the start wraps past midnight
+}
+
+bool rem_occurs(const Rem &r, int effStart, int minuteOfDay) {
+  int rel = (minuteOfDay - effStart + 1440) % 1440;
+  if (!r.repeatMin) return rel == 0;
+  return rel <= rem_span(r) && (rel % r.repeatMin) == 0;
+}
+
+int rem_next_delta(const Rem &r, int effStart, int nowMin) {
+  int rel = (nowMin - effStart + 1440) % 1440;
+  if (r.repeatMin) {
+    int nxt = (rel / r.repeatMin + 1) * r.repeatMin;      // next repeat strictly after now
+    if (nxt <= rem_span(r) && nxt < 1440) return nxt - rel;
+  }
+  return 1440 - rel;                                      // back round to the start time
+}
 
 static bool pw_contains(const PowerWin &w, int m) {
   if (w.start == w.end) return false;
@@ -77,6 +123,7 @@ const char *icon_keys() {
 
 static void setRem(int i, uint8_t h, uint8_t m, const char *name, const char *sound, const char *icon, uint32_t accent) {
   g_schedule[i].hour = h; g_schedule[i].minute = m; g_schedule[i].accent = accent;
+  g_schedule[i].repeatMin = 0; g_schedule[i].until = -1; g_schedule[i].snd = SND_LOOP; g_schedule[i].wait = 1;
   strncpy(g_schedule[i].name,  name,  sizeof(g_schedule[i].name)  - 1); g_schedule[i].name[sizeof(g_schedule[i].name) - 1]   = 0;
   strncpy(g_schedule[i].sound, sound, sizeof(g_schedule[i].sound) - 1); g_schedule[i].sound[sizeof(g_schedule[i].sound) - 1] = 0;
   strncpy(g_schedule[i].icon,  icon,  sizeof(g_schedule[i].icon)  - 1); g_schedule[i].icon[sizeof(g_schedule[i].icon) - 1]   = 0;
@@ -86,6 +133,7 @@ static void loadDefaults() {
   g_powerCount = 0;          // always-on by default
   g_ringSecs   = 10;
   g_battDispOff = 10; g_battDeepSleep = 0; g_wifiMode = 0; g_wakeupMode = 0;
+  g_theme = 0; g_doorbellMode = 0; g_autoHideSecs = 30;
   g_scheduleCount = 10;
   setRem(0,  8,  0, "Eat soaked almonds",   "/sounds/almonds.wav",   "almonds",      0xD9A066);
   setRem(1,  8, 30, "Milk with protein",    "",                      "milk",         0x8AB4F8);
@@ -111,10 +159,7 @@ void schedule_load() {
   for (JsonObject o : doc["reminders"].as<JsonArray>()) {
     if (g_scheduleCount >= MAX_REM) break;
     Rem &r = g_schedule[g_scheduleCount++];
-    r.hour = o["h"] | 0; r.minute = o["m"] | 0;
-    strncpy(r.name,  o["name"]  | "",     sizeof(r.name)  - 1); r.name[sizeof(r.name) - 1]   = 0;
-    strncpy(r.sound, o["sound"] | "",     sizeof(r.sound) - 1); r.sound[sizeof(r.sound) - 1] = 0;
-    strncpy(r.icon,  o["icon"]  | "milk", sizeof(r.icon)  - 1); r.icon[sizeof(r.icon) - 1]   = 0;
+    rem_from_json(r, o);
     const char *ac = o["accent"] | "8AB4F8";
     r.accent = strtoul(ac, nullptr, 16);
   }
@@ -132,6 +177,9 @@ void schedule_load() {
   g_battDeepSleep = doc["battDeep"] | 0;
   g_wifiMode      = doc["wifiMode"] | 0;
   g_wakeupMode    = doc["wakeMode"] | 0;
+  g_theme         = clampi(doc["theme"]    | 0, 0, 1);
+  g_doorbellMode  = clampi(doc["doorbell"] | 0, 0, 2);
+  g_autoHideSecs  = clampi(doc["autoSecs"] | 30, 5, 300);
 
   if (g_scheduleCount == 0) loadDefaults();
   Serial.printf("[cfg] loaded %d reminders, %d power windows, ring=%ds, tapG=%.2f\n",
@@ -143,8 +191,7 @@ bool schedule_save() {
   JsonArray arr = doc["reminders"].to<JsonArray>();
   for (int i = 0; i < g_scheduleCount; i++) {
     JsonObject o = arr.add<JsonObject>();
-    o["h"] = g_schedule[i].hour; o["m"] = g_schedule[i].minute;
-    o["name"] = g_schedule[i].name; o["sound"] = g_schedule[i].sound; o["icon"] = g_schedule[i].icon;
+    rem_to_json(g_schedule[i], o);
     char hex[8]; snprintf(hex, sizeof(hex), "%06X", (unsigned)(g_schedule[i].accent & 0xFFFFFF));
     o["accent"] = hex;
   }
@@ -160,6 +207,9 @@ bool schedule_save() {
   doc["battDeep"] = g_battDeepSleep;
   doc["wifiMode"] = g_wifiMode;
   doc["wakeMode"] = g_wakeupMode;
+  doc["theme"]    = g_theme;
+  doc["doorbell"] = g_doorbellMode;
+  doc["autoSecs"] = g_autoHideSecs;
 
   File f = LittleFS.open("/config.json", "w");
   if (!f) return false;

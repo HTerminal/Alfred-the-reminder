@@ -1,5 +1,6 @@
 #pragma once
 #include <lvgl.h>
+#include <ArduinoJson.h>
 
 // Runtime, web-editable schedule (loaded from /config.json, else built-in default).
 #define MAX_REM 24
@@ -10,7 +11,12 @@ struct Rem {
   char     sound[44];    // "/sounds/x.wav" or "" (chime only)
   char     icon[32];     // icon key: built-in name, or uploaded "<file>.bin" (needs room for the full name)
   uint32_t accent;       // 0xRRGGBB
+  uint16_t repeatMin;    // 0 = once a day; else repeat every N minutes from hour:minute ...
+  int16_t  until;        // ... up to this minute-of-day (-1 = end of the day, 23:59)
+  uint8_t  snd;          // AlertSound: 0 = ring until dismissed, 1 = ring once, 2 = silent (display only)
+  uint8_t  wait;         // 1 = stay on screen until tapped; 0 = hide by itself after g_autoHideSecs
 };
+enum AlertSound { SND_LOOP, SND_ONCE, SND_SILENT };
 
 extern Rem   g_schedule[MAX_REM];
 extern int   g_scheduleCount;
@@ -26,6 +32,18 @@ extern int      g_battDispOff;   // force Display-Off at/below this battery % (0
 extern int      g_battDeepSleep; // force Deep-Sleep (light sleep) at/below this % (0 = disabled)
 extern int      g_wifiMode;      // 0 = WiFi always on; 1 = sync time at boot then disconnect (keep ESP-NOW)
 extern int      g_wakeupMode;    // 1 = silent "Awake?" prompt; tap shifts the day's reminders to wake time
+
+extern int      g_theme;         // home screen: 0 = big clock + small "up next"; 1 = big "up next" + small clock
+extern int      g_doorbellMode;  // 0 = ring + show; 1 = show only (silent); 2 = doorbell off entirely
+extern int      g_autoHideSecs;  // reminders with wait=0 leave the screen after this many seconds
+
+// Reminder <-> JSON (shared by /config.json and the web API). Accent is handled by the caller.
+void rem_from_json(Rem &r, JsonObject o);
+void rem_to_json(const Rem &r, JsonObject o);
+
+// Recurrence maths. `effStart` is the reminder's (possibly wake-shifted) first minute-of-day.
+bool rem_occurs(const Rem &r, int effStart, int minuteOfDay);        // does it fire at that minute?
+int  rem_next_delta(const Rem &r, int effStart, int nowMin);          // minutes to its next firing (1..1440)
 
 int power_mode_now(int minutesOfDay);   // PowerMode active at that minute-of-day (PWR_ON if uncovered)
 

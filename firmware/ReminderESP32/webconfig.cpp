@@ -21,158 +21,328 @@ static volatile bool rebootPending = false;
 static volatile bool wifiResetPending = false;
 
 // ------------------------------ the page ------------------------------
-static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html><head>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>Reminder Config</title>
+static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang=en><head>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name=theme-color content="#0b0c0f">
+<meta name=apple-mobile-web-app-capable content=yes>
+<meta name=mobile-web-app-capable content=yes>
+<title>Alfred</title>
 <style>
-:root{--bg:#0b0c0f;--card:#16181d;--line:#2a2d34;--fg:#eaecef;--dim:#98a0ac;--acc:#3ea36a;--acc2:#2b8a5b;--dng:#c0483f}
-*{box-sizing:border-box}
-body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--fg);margin:0;line-height:1.45;-webkit-text-size-adjust:100%}
-.wrap{max-width:760px;margin:0 auto;padding:18px 16px 40px}
-h1{font-size:22px;margin:4px 0 2px}
-.sub{color:var(--dim);font-size:13px;margin:0 0 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
-.card h2{font-size:16px;margin:0 0 3px}
-.hint{color:var(--dim);font-size:12.5px;margin:0 0 12px}
-.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-table{width:100%;border-collapse:collapse;min-width:440px}
-th{color:var(--dim);font-weight:600;font-size:11px;letter-spacing:.05em;text-transform:uppercase;text-align:left;padding:4px 6px}
-td{padding:6px;border-top:1px solid var(--line);vertical-align:middle}
-input,select{background:#0f1116;color:var(--fg);border:1px solid #363b44;border-radius:9px;padding:9px 10px;font-size:16px;width:100%;min-height:42px}
-input[type=time]{min-width:120px}
-input[type=number]{max-width:130px}
-.btn{background:var(--acc2);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:15px;font-weight:600;min-height:44px;cursor:pointer}
-.btn.ghost{background:#23262e;color:var(--fg)}
-.x{background:var(--dng);color:#fff;border:0;border-radius:8px;width:36px;height:36px;font-size:15px;cursor:pointer}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
-.fld{display:block;font-size:12.5px;color:var(--dim);margin:12px 0 5px}
-.fitem{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
-.fitem span{flex:1;word-break:break-all}
-.msg{color:var(--acc);font-size:14px}
-.savebar{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:14px 0 4px;margin-top:8px}
-@media(max-width:520px){.wrap{padding:14px 12px 40px}.card{padding:13px}}
-</style></head><body><div class=wrap>
-<h1>&#9200; Reminder Config</h1>
-<div class=sub>Reminders, sleep schedule, sounds &amp; icons &mdash; all saved on the device.</div>
+:root{--bg:#0b0c0f;--card:#15171c;--card2:#1c1f26;--line:#262a32;--fg:#eef0f3;--dim:#8f98a6;--acc:#4cc38a;--accd:#12301f;--blue:#5ac8fa;--dng:#e5645a;--r:16px;--tab:62px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.4;-webkit-text-size-adjust:100%}
+body{padding-bottom:calc(var(--tab) + 86px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.top{position:sticky;top:0;z-index:5;background:rgba(11,12,15,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:calc(12px + env(safe-area-inset-top)) 18px 10px;border-bottom:1px solid var(--line)}
+.top h1{font-size:22px;margin:0;letter-spacing:-.01em}
+.top p{margin:1px 0 0;font-size:12.5px;color:var(--dim)}
+main{max-width:620px;margin:0 auto;padding:14px 14px 0}
+.page{display:none}.page.on{display:block}
+.sec{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:20px 6px 8px}
+.sec:first-child{margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.hint{color:var(--dim);font-size:12.5px;margin:6px 0 0}
+.empty{color:var(--dim);font-size:14px;text-align:center;padding:26px 10px}
+/* reminder cards */
+.rem{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px 14px;margin-bottom:10px}
+.rem:active{background:var(--card2)}
+.rem .t{font-size:21px;font-weight:650;font-variant-numeric:tabular-nums;min-width:74px;line-height:1.1}
+.rem .t small{display:block;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em}
+.rem .b{flex:1;min-width:0}
+.rem .n{font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.chip{font-size:11.5px;padding:2px 8px;border-radius:99px;background:var(--card2);color:var(--dim);border:1px solid var(--line)}
+.chip.a{background:var(--accd);color:var(--acc);border-color:transparent}
+.chev{color:var(--dim);font-size:20px}
+/* form bits */
+label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
+label.f:first-child{margin-top:0}
+input,select{font:inherit;font-size:16px;color:var(--fg);background:#0e1014;border:1px solid #333842;border-radius:12px;padding:11px 12px;width:100%;min-height:46px}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:-1px}
+input[type=range]{padding:0;min-height:34px;border:0;background:none;accent-color:var(--acc)}
+input[type=file]{font-size:14px;padding:9px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;background:#0e1014;border:1px solid #333842;border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:42px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--dim);padding:4px 6px;line-height:1.15}
+.seg button.on{background:var(--acc);color:#06140c}
+.sw{display:flex;align-items:center;gap:12px;padding:4px 0}
+.sw .l{flex:1}.sw .l b{display:block;font-size:15px;font-weight:600}.sw .l span{font-size:12.5px;color:var(--dim)}
+.tg{position:relative;flex:none;width:52px;height:32px;border-radius:99px;background:#333842;transition:.15s}
+.tg:after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.15s}
+.tg.on{background:var(--acc)}.tg.on:after{left:23px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 16px;border-radius:12px;font-weight:650;font-size:15px;background:var(--card2);border:1px solid var(--line)}
+.btn.p{background:var(--acc);color:#06140c;border-color:transparent}
+.btn.d{color:var(--dng)}
+.btn.w{width:100%}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14.5px}
+.li:first-child{border-top:0}
+.li span{flex:1;word-break:break-all}
+.x{flex:none;width:38px;height:38px;border-radius:10px;background:var(--card2);color:var(--dng);font-size:15px}
+.win{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.win:first-child{border-top:0;padding-top:0}
+.win .m{grid-column:1/3;display:flex;gap:8px}
+/* theme picker */
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.th{background:var(--card);border:2px solid var(--line);border-radius:var(--r);padding:12px 10px 10px;text-align:center}
+.th.on{border-color:var(--acc)}
+.th b{display:block;font-size:14px;margin-top:9px}.th span{font-size:12px;color:var(--dim)}
+.scr{width:96px;height:112px;margin:0 auto;background:#000;border:1px solid #2c3038;border-radius:16px;display:flex;flex-direction:column;align-items:center;padding:9px 8px;color:#fff;overflow:hidden}
+.scr .big{font-size:26px;font-weight:600;line-height:1.05}
+.scr .sm{font-size:8px;color:#8f98a6}
+.scr .ic{border-radius:6px;background:linear-gradient(135deg,#f2c14e,#f2994a)}
+.scr .row{display:flex;gap:6px;align-items:center;margin-top:auto;width:100%}
+.scr hr{width:100%;border:0;border-top:1px solid #23262d;margin:7px 0 0}
+/* fab, save bar, tabs, sheet, toast */
+.fab{position:fixed;right:18px;bottom:calc(var(--tab) + 18px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;border-radius:20px;background:var(--acc);color:#06140c;font-size:30px;line-height:1;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none}
+.fab.on{display:block}
+.save{position:fixed;left:12px;right:12px;bottom:calc(var(--tab) + 10px + env(safe-area-inset-bottom));z-index:7;max-width:596px;margin:0 auto;display:none;align-items:center;gap:10px;background:#1f232b;border:1px solid #39404b;border-radius:16px;padding:9px 9px 9px 16px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+.save.on{display:flex}.save span{flex:1;font-size:14px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;background:rgba(17,19,23,.97);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;height:var(--tab);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--dim)}
+.tabs svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tabs button.on{color:var(--acc)}
+.shade{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:none}
+.shade.on{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;max-width:620px;margin:0 auto;max-height:92vh;overflow-y:auto;background:var(--card);border-radius:22px 22px 0 0;border:1px solid var(--line);border-bottom:0;padding:8px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease}
+.sheet.on{transform:none}
+.grab{width:40px;height:4px;border-radius:9px;background:#3a404b;margin:0 auto 12px}
+.sheet h2{font-size:18px;margin:0 0 14px}
+.acts{display:flex;gap:10px;margin-top:20px}.acts .btn{flex:1}
+.toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-90px);z-index:30;background:#eef0f3;color:#0b0c0f;font-size:14px;font-weight:600;padding:10px 16px;border-radius:99px;transition:transform .2s;max-width:90vw;text-align:center}
+.toast.on{transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header class=top><h1 id=ttl>Reminders</h1><p id=sub>Alfred &mdash; the reminder</p></header>
+<main>
 
-<div class=card>
- <h2>Reminders</h2>
- <p class=hint>Each fires daily &mdash; plays a chime, then the chosen sound.</p>
- <div class=scroll><table id=tbl><thead><tr><th>Time</th><th>Name</th><th>Sound</th><th>Icon</th><th></th></tr></thead><tbody></tbody></table></div>
- <div class=row><button class="btn ghost" onclick=addRow()>+ Add reminder</button></div>
-</div>
+<section class="page on" id=p0>
+ <div id=rems></div>
+</section>
 
-<div class=card>
- <h2>Sleep schedule</h2>
- <p class=hint>Windows set the display/power mode by time of day; uncovered hours stay <b>On</b>.
-  <b>On</b> = screen on &middot; <b>Display off</b> = screen dark, still catches rings/alerts/taps &middot;
-  <b>Deep sleep</b> = lowest power, wakes only for a timed reminder (no ring, no tap).</p>
- <div class=scroll><table id=ptbl><thead><tr><th>From</th><th>To</th><th>Mode</th><th></th></tr></thead><tbody></tbody></table></div>
- <div class=row><button class="btn ghost" onclick=addPwr()>+ Add window</button></div>
-</div>
+<section class=page id=p1>
+ <div class=sec>Home screen theme</div>
+ <div class=themes>
+  <button class=th data-t=0 onclick=setTheme(0)>
+   <div class=scr><div class=big style=margin-top:8px>8:30</div><div class=sm>Mon, 12 Jan</div><hr>
+    <div class=row><div class=ic style="width:28px;height:28px"></div><div style=text-align:left><div style="font-size:9px">10:30 AM</div><div class=sm>Breakfast</div></div></div></div>
+   <b>Clock first</b><span>Big time, small next event</span></button>
+  <button class=th data-t=1 onclick=setTheme(1)>
+   <div class=scr><div class=sm style=letter-spacing:.15em>UP NEXT</div><div class=ic style="width:34px;height:34px;margin-top:4px"></div>
+    <div style="font-size:15px;font-weight:600;color:#5ac8fa;margin-top:3px">10:30 AM</div><div style="font-size:10px">Breakfast</div>
+    <div class=sm style=margin-top:auto>8:30 AM &middot; Mon, 12 Jan</div></div>
+   <b>Next event first</b><span>Big next event, small time</span></button>
+ </div>
 
-<div class=card>
- <h2>Behavior</h2>
- <label class=fld style="display:flex;align-items:center;gap:10px;color:var(--fg);font-size:15px">
-  <input type=checkbox id=wake style="width:auto;min-height:0;transform:scale(1.4)"> Wake-up mode</label>
- <p class=hint style=margin:2px 0 8px>Silent &mdash; the screen shows <b>"Awake?"</b> until you <b>tap</b> it. On tap, the 1st reminder fires and the whole day's reminders shift so they line up from your wake time (keeping the gaps you set). Turn off to go back to your fixed times.</p>
- <label class=fld>Ring duration (doorbell) &mdash; seconds</label>
- <input type=number id=ring min=2 max=180 step=1>
- <label class=fld>Low battery &mdash; force Display-off at/below this % <small>(0 = off)</small></label>
- <input type=number id=boff min=0 max=100 step=1>
- <label class=fld>Low battery &mdash; force Deep-sleep at/below this % <small>(0 = off; lower than the above)</small></label>
- <input type=number id=bdeep min=0 max=100 step=1>
- <p class=hint style=margin-top:6px>On battery the board can't truly deep-sleep (it would power off), so "deep-sleep" here is a low-power light-sleep that keeps the clock and reminders alive.</p>
- <label class=fld>WiFi</label>
- <select id=wifi>
-  <option value=0>Always on &mdash; web always reachable</option>
-  <option value=1>Sync time at boot, then off &mdash; saves power, still rings; web only during the first ~60s after boot</option>
- </select>
- <p class=hint style=margin-top:6px>In "sync then off", WiFi connects once, sets the clock, then leaves the network. Reminders run from the RTC and ESP-NOW rings still work. To reach this page again, reboot the device (it's reachable for ~60s at boot) or after each Save.</p>
- <p class=hint style=margin-top:6px>Wi-Fi is set up from your phone &mdash; there's no password stored in the firmware. To move the device to a different network, use <b>Reset Wi-Fi</b>: it forgets the current network and reopens the <b>&ldquo;Alfred-Setup&rdquo;</b> hotspot so you can pick a new one.</p>
- <label class=fld>Tap to dismiss &mdash; drag left for a lighter tap</label>
- <input type=range id=tap min=0.2 max=1.5 step=0.01 oninput="tapv.textContent=(+this.value).toFixed(2)+' g'">
- <p class=hint style=margin-top:8px>Selected: <b id=tapv></b> &nbsp;&middot;&nbsp; Live tap force: <b id=jerk style=color:var(--acc)>0.00</b> g
-  &mdash; tap the device and set the slider just below your peak.</p>
- <div class=row><button class="btn ghost" onclick=testAlert()>&#9654; Test alert on device</button>
-  <button class="btn ghost" onclick=sleepNow()>&#128164; Deep sleep now (test)</button>
-  <button class="btn ghost" onclick=reboot()>&#8635; Reboot</button>
-  <button class="btn ghost" onclick=wifiReset()>&#128246; Reset Wi-Fi</button><span class=msg id=tmsg></span></div>
-</div>
+ <div class=sec>Doorbell</div>
+ <div class=card>
+  <div class=seg id=door><button data-v=0>Ring + show</button><button data-v=1>Silent<br>show only</button><button data-v=2>Off</button></div>
+  <p class=hint id=doorh></p>
+  <label class=f>How long the doorbell stays on &mdash; seconds</label>
+  <input type=number id=ring min=2 max=180 inputmode=numeric>
+ </div>
 
-<div class=card>
- <h2>Sounds</h2>
- <p class=hint>16&nbsp;kHz mono WAV plays best.</p>
- <div class=row><input type=file id=f accept=".wav,.mp3" style=flex:1;min-width:180px><button class=btn onclick=upload()>Upload</button></div>
- <div id=sounds></div>
-</div>
+ <div class=sec>Reminders</div>
+ <div class=card>
+  <div class=sw><div class=l><b>Wake-up mode</b><span>Shows &ldquo;Awake?&rdquo; until you tap; the day&rsquo;s reminders then shift to start from your wake time.</span></div><button class=tg id=wake></button></div>
+  <label class=f>Auto-hide time &mdash; seconds <small>(for reminders set to hide by themselves)</small></label>
+  <input type=number id=autos min=5 max=300 inputmode=numeric>
+ </div>
+</section>
 
-<div class=card>
- <h2>Icon images</h2>
- <p class=hint>PNG/JPG &mdash; resized in your browser, then pick it in a reminder's Icon column.</p>
- <div class=row><input type=file id=img accept="image/*" style=flex:1;min-width:180px><button class=btn onclick=uploadImg()>Upload</button><span class=msg id=imsg></span></div>
- <div id=images></div>
-</div>
+<section class=page id=p2>
+ <div class=sec>Sleep schedule</div>
+ <div class=card>
+  <div id=wins></div>
+  <button class="btn w" style=margin-top:10px onclick=addWin()>+ Add time window</button>
+  <p class=hint><b>On</b> = screen on &middot; <b>Display off</b> = dark, still catches rings, alerts and taps &middot; <b>Deep sleep</b> = lowest power, wakes only for a timed reminder. Hours not covered stay On. On USB power the device never sleeps.</p>
+ </div>
+ <div class=sec>Low battery</div>
+ <div class=card>
+  <div class=two>
+   <div><label class=f>Display off below %</label><input type=number id=boff min=0 max=100 inputmode=numeric></div>
+   <div><label class=f>Deep sleep below %</label><input type=number id=bdeep min=0 max=100 inputmode=numeric></div>
+  </div>
+  <p class=hint>0 = off. On battery &ldquo;deep sleep&rdquo; is a light sleep that keeps the clock and reminders alive.</p>
+ </div>
+ <div class=sec>Wi-Fi</div>
+ <div class=card>
+  <select id=wifi><option value=0>Always on &mdash; this page always reachable</option><option value=1>Sync time at boot, then off &mdash; saves power</option></select>
+  <p class=hint>With &ldquo;sync then off&rdquo; reminders and the doorbell still work; this page is reachable for about a minute after boot or after a save.</p>
+ </div>
+</section>
 
-<div class=card>
- <h2>Ring log</h2>
- <p class=hint>Last 100 doorbell rings, newest first (device local time).
-  <a href="#" onclick="loadRings();return false" style=color:var(--acc)>Refresh</a></p>
- <div id=ringlog></div>
-</div>
+<section class=page id=p3>
+ <div class=sec>Sounds</div>
+ <div class=card>
+  <input type=file id=f accept=".wav,.mp3">
+  <button class="btn w" style=margin-top:10px onclick=upSound()>Upload sound</button>
+  <p class=hint>16&nbsp;kHz mono WAV plays best.</p>
+  <div id=sounds style=margin-top:10px></div>
+ </div>
+ <div class=sec>Icon images</div>
+ <div class=card>
+  <input type=file id=img accept="image/*">
+  <button class="btn w" style=margin-top:10px onclick=upImg()>Upload image</button>
+  <p class=hint>PNG or JPG &mdash; resized in your browser, then selectable as a reminder icon.</p>
+  <div id=images style=margin-top:10px></div>
+ </div>
+</section>
 
-<div class=savebar><div class=row><button class=btn style=flex:1 onclick=save()>&#128190; Save all</button><span class=msg id=msg></span></div></div>
+<section class=page id=p4>
+ <div class=sec>Tap to dismiss</div>
+ <div class=card>
+  <input type=range id=tap min=0.2 max=1.5 step=0.01>
+  <p class=hint>Sensitivity: <b id=tapv></b> &middot; live tap force: <b id=jerk style=color:var(--acc)>0.00</b> g. Tap the device and set the slider just below your peak; left = lighter tap.</p>
+ </div>
+ <div class=sec>Actions</div>
+ <div class=grid2>
+  <button class=btn onclick=act('test')>Test alert</button>
+  <button class=btn onclick=act('reboot')>Reboot</button>
+  <button class=btn onclick=act('sleep')>Deep sleep test</button>
+  <button class="btn d" onclick=act('wifireset')>Reset Wi-Fi</button>
+ </div>
+ <p class=hint style="margin:8px 6px 0">Reset Wi-Fi forgets the network and reopens the &ldquo;Alfred-Setup&rdquo; hotspot.</p>
+ <div class=sec>Doorbell ring log <button onclick=loadRings() style="color:var(--acc);font-weight:700;margin-left:8px">Refresh</button></div>
+ <div class=card id=ringlog></div>
+</section>
+</main>
+
+<button class="fab on" id=fab onclick=addRem() aria-label="Add reminder">+</button>
+<div class=save id=save><span>Unsaved changes</span><button class="btn p" onclick=saveAll()>Save</button></div>
+
+<nav class=tabs id=tabs>
+ <button class=on><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>Reminders</button>
+ <button><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><path d="M10 8h4M10 16h4"/></svg>Display</button>
+ <button><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg>Power</button>
+ <button><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>Media</button>
+ <button><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Device</button>
+</nav>
+
+<div class=shade id=shade onclick=closeSheet()></div>
+<div class=sheet id=sheet>
+ <div class=grab></div>
+ <h2>Reminder</h2>
+ <label class=f>Name</label><input id=eName maxlength=31>
+ <div class=two>
+  <div><label class=f>Time</label><input type=time id=eTime></div>
+  <div><label class=f>Repeat</label><select id=eRep>
+   <option value=0>Once a day</option><option value=15>Every 15 min</option><option value=30>Every 30 min</option>
+   <option value=60>Every 1 hour</option><option value=120>Every 2 hours</option><option value=180>Every 3 hours</option>
+   <option value=240>Every 4 hours</option><option value=360>Every 6 hours</option><option value=-1>Custom&hellip;</option></select></div>
+ </div>
+ <div class=two id=eRepX>
+  <div id=eCusW><label class=f>Every &hellip; minutes</label><input type=number id=eCus min=1 max=1440 inputmode=numeric></div>
+  <div><label class=f>Repeat until</label><input type=time id=eUntil></div>
+ </div>
+ <label class=f>Alert</label>
+ <div class=seg id=eSnd><button data-v=0>Keep ringing</button><button data-v=1>Ring once</button><button data-v=2>Silent</button></div>
+ <p class=hint id=eSndH></p>
+ <div class=sw style=margin-top:12px><div class=l><b>Wait for my tap</b><span id=eWaitH></span></div><button class=tg id=eWait></button></div>
+ <div class=two>
+  <div id=eSoundW><label class=f>Voice / sound</label><select id=eSound></select></div>
+  <div><label class=f>Icon</label><select id=eIcon></select></div>
+ </div>
+ <div class=acts><button class="btn d" onclick=delRem()>Delete</button><button class="btn p" onclick=closeSheet()>Done</button></div>
 </div>
+<div class=toast id=toast></div>
+
 <script>
-let SOUNDS=[],ICONS=[],IMAGES=[];const MODES=['On','Display off','Deep sleep'];
-function o(list,sel){return list.map(x=>`<option ${x==sel?'selected':''}>${x}</option>`).join('')}
-function pad(n){return('0'+n).slice(-2)}
-function m2t(m){return pad(Math.floor(m/60))+':'+pad(m%60)}
-function t2m(t){let p=(t||'0:0').split(':');return (+p[0])*60+(+p[1])}
-function addRow(r){r=r&&r.h!=undefined?r:{h:8,m:0,name:'New reminder',sound:'',icon:''};
- let tr=document.createElement('tr');
- tr.innerHTML=`<td><input type=time value=${pad(r.h)}:${pad(r.m)}></td>
-  <td><input value="${(r.name||'').replace(/"/g,'&quot;')}"></td>
-  <td><select><option value="">(chime only)</option>${o(SOUNDS,(r.sound||'').replace('/sounds/',''))}</select></td>
-  <td><select><option value="" ${!r.icon?'selected':''}>(no image, big text)</option>${o(ICONS,r.icon)}</select></td>
-  <td><button class=x onclick="this.closest('tr').remove()">&#10005;</button></td>`;
- document.querySelector('#tbl tbody').appendChild(tr)}
-function addPwr(w){w=w&&w.s!=undefined?w:{s:1320,e:480,m:1};
- let tr=document.createElement('tr');
- tr.innerHTML=`<td><input type=time value=${m2t(w.s)}></td>
-  <td><input type=time value=${m2t(w.e)}></td>
-  <td><select>${MODES.map((x,i)=>`<option value=${i} ${i==w.m?'selected':''}>${x}</option>`).join('')}</select></td>
-  <td><button class=x onclick="this.closest('tr').remove()">&#10005;</button></td>`;
- document.querySelector('#ptbl tbody').appendChild(tr)}
-function fileRow(n,t){return `<div class=fitem><span>${n}</span><button class=x onclick="delFile('${t}','${n}')">&#10005;</button></div>`}
-async function delFile(t,n){if(!confirm('Delete '+n+' from the device?'))return;await fetch('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:t,file:n})});load()}
-async function load(){let s=await(await fetch('/api/state')).json();SOUNDS=s.sounds;ICONS=s.icons;IMAGES=s.images||[];
- let tb=document.querySelector('#tbl tbody');tb.innerHTML='';(s.reminders||[]).forEach(addRow);
- let pb=document.querySelector('#ptbl tbody');pb.innerHTML='';(s.power||[]).forEach(addPwr);
- tap.value=s.tapG||0.45;tapv.textContent=(+tap.value).toFixed(2)+' g';ring.value=s.ringSecs||10;
- boff.value=s.battOff!=undefined?s.battOff:10;bdeep.value=s.battDeep!=undefined?s.battDeep:0;
- wifi.value=s.wifiMode!=undefined?s.wifiMode:0;wake.checked=!!s.wakeMode;
- sounds.innerHTML=(SOUNDS.length?'':'<p class=hint>No sounds uploaded yet.</p>')+SOUNDS.map(x=>fileRow(x,'sound')).join('');
- images.innerHTML=(IMAGES.length?'':'<p class=hint>No images uploaded yet.</p>')+IMAGES.map(x=>fileRow(x,'image')).join('');
- loadRings()}
-async function testAlert(){await fetch('/api/test',{method:'POST'});tmsg.textContent='✓ triggered on device';setTimeout(()=>tmsg.textContent='',2500)}
-async function sleepNow(){if(!confirm('Deep sleep NOW for a test? It wakes itself in ~20s ON USB. On BATTERY the board POWERS OFF — press the PWR button to turn it back on.'))return;await fetch('/api/sleep',{method:'POST'});tmsg.textContent='💤 sleeping ~20s...'}
-async function reboot(){if(!confirm('Reboot the device now?'))return;await fetch('/api/reboot',{method:'POST'});tmsg.textContent='↻ rebooting...'}
-async function wifiReset(){if(!confirm('Forget the saved Wi-Fi and reopen the "Alfred-Setup" hotspot? Join it from your phone to pick a new network.'))return;await fetch('/api/wifireset',{method:'POST'});tmsg.textContent='📶 reopening Wi-Fi setup — join "Alfred-Setup"...'}
-async function loadRings(){let r=await(await fetch('/api/ringlog')).json();let R=r.rings||[];
- ringlog.innerHTML=R.length?R.map(x=>`<div class=fitem><span>&#128276; ${x}</span></div>`).join(''):'<p class=hint>No rings recorded yet.</p>'}
-async function save(){
- let rows=[...document.querySelectorAll('#tbl tbody tr')].map(tr=>{let e=tr.querySelectorAll('input,select');let p=e[0].value.split(':');
-  let snd=e[2].value;return{h:+p[0],m:+p[1],name:e[1].value,sound:snd?'/sounds/'+snd:'',icon:e[3].value}});
- let pw=[...document.querySelectorAll('#ptbl tbody tr')].map(tr=>{let e=tr.querySelectorAll('input,select');
-  return{s:t2m(e[0].value),e:t2m(e[1].value),m:+e[2].value}});
- let r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({reminders:rows,power:pw,tapG:+tap.value,ringSecs:+ring.value,battOff:+boff.value,battDeep:+bdeep.value,wifiMode:+wifi.value,wakeMode:wake.checked?1:0})});
- msg.textContent=r.ok?'✓ saved':'✗ error';setTimeout(()=>msg.textContent='',2500)}
-async function upload(){let f=document.getElementById('f').files[0];if(!f)return;
- let fd=new FormData();fd.append('f',f,f.name);await fetch('/api/upload',{method:'POST',body:fd});load()}
-async function uploadImg(){let f=document.getElementById('img').files[0];if(!f)return;
+const $=id=>document.getElementById(id);
+let S={reminders:[],power:[]},SOUNDS=[],ICONS=[],IMAGES=[],cur=-1,tab=0;
+const TITLES=['Reminders','Display','Power','Media','Device'];
+const MODES=['On','Display off','Deep sleep'];
+const REPS=[0,15,30,60,120,180,240,360];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>('0'+n).slice(-2);
+const m2t=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const t2m=t=>{let p=(t||'0:0').split(':');return(+p[0])*60+(+p[1])};
+const t12=m=>{let h=Math.floor(m/60);return[(h%12||12)+':'+pad(m%60),h<12?'AM':'PM']};
+const repTxt=r=>!r?'Daily':r%60==0?'Every '+r/60+' h':'Every '+r+' min';
+function toast(t){let e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2400)}
+function dirty(){$('save').classList.add('on')}
+function post(u,b){return fetch(u,{method:'POST',headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):null})}
+function seg(el,v){[...el.children].forEach(b=>b.classList.toggle('on',b.dataset.v==v))}
+function segOn(el,cb){el.onclick=e=>{let b=e.target.closest('button');if(!b)return;seg(el,b.dataset.v);cb(+b.dataset.v)}}
+
+/* ---- tabs ---- */
+[...$('tabs').children].forEach((b,i)=>b.onclick=()=>{tab=i;
+ [...$('tabs').children].forEach((x,j)=>x.classList.toggle('on',i==j));
+ for(let j=0;j<5;j++)$('p'+j).classList.toggle('on',i==j);
+ $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==4)loadRings()});
+
+/* ---- reminders ---- */
+function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60+R[a].m-R[b].h*60-R[b].m);
+ $('sub').textContent=R.length+' reminder'+(R.length==1?'':'s')+' on this device';
+ $('rems').innerHTML=ix.length?ix.map(i=>{let r=R[i],t=t12(r.h*60+r.m),c='';
+  c+=`<span class="chip${r.rep?' a':''}">${repTxt(r.rep)}${r.rep?' until '+t12(r.until<0?1439:r.until).join(' '):''}</span>`;
+  c+=`<span class=chip>${['Keeps ringing','Rings once','Silent'][r.snd]}</span>`;
+  if(!r.wait)c+='<span class=chip>Hides by itself</span>';
+  return `<button class=rem onclick=openRem(${i})><div class=t>${t[0]}<small>${t[1]}</small></div><div class=b><div class=n>${esc(r.name||'Untitled')}</div><div class=chips>${c}</div></div><div class=chev>&rsaquo;</div></button>`}).join('')
+  :'<div class=empty>No reminders yet.<br>Tap + to add your first one.</div>'}
+function addRem(){if(S.reminders.length>=24){toast('Limit is 24 reminders');return}
+ S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1});dirty();renderRems();openRem(S.reminders.length-1)}
+function openRem(i){cur=i;let r=S.reminders[i];
+ $('eName').value=r.name;$('eTime').value=pad(r.h)+':'+pad(r.m);
+ $('eRep').value=REPS.includes(r.rep)?r.rep:-1;$('eCus').value=r.rep||45;
+ $('eUntil').value=m2t(r.until<0?1439:r.until);
+ let sn=(r.sound||'').replace('/sounds/','');
+ $('eSound').innerHTML='<option value="">Chime only</option>'+SOUNDS.map(x=>`<option${x==sn?' selected':''}>${esc(x)}</option>`).join('');
+ $('eIcon').innerHTML=`<option value="">No image (big text)</option>`+ICONS.map(x=>`<option${x==r.icon?' selected':''}>${esc(x)}</option>`).join('');
+ sheetUI();$('shade').classList.add('on');$('sheet').classList.add('on')}
+function sheetUI(){let r=S.reminders[cur];if(!r)return;
+ $('eRepX').style.display=r.rep?'':'none';$('eCusW').style.visibility=$('eRep').value==-1?'':'hidden';
+ seg($('eSnd'),r.snd);$('eWait').classList.toggle('on',!!r.wait);
+ $('eSoundW').style.visibility=r.snd==2?'hidden':'';
+ $('eSndH').textContent=['Rings 10 s on, 10 s off until dismissed.','Plays the chime and sound one time, then stays quiet.','No sound at all — the screen just shows the reminder.'][r.snd];
+ $('eWaitH').textContent=r.wait?'Stays on screen until you tap the device.':'Leaves the screen by itself after '+(S.autoSecs||30)+' s.'}
+function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on');cur=-1;renderRems()}
+function delRem(){if(cur<0||!confirm('Delete this reminder?'))return;S.reminders.splice(cur,1);dirty();closeSheet()}
+function ed(f){return e=>{let r=S.reminders[cur];if(!r)return;f(r,e.target.value);dirty();sheetUI()}}
+$('eName').oninput=ed((r,v)=>r.name=v);
+$('eTime').onchange=ed((r,v)=>{if(!v)return;let p=v.split(':');r.h=+p[0];r.m=+p[1]});
+$('eRep').onchange=ed((r,v)=>{r.rep=v==-1?Math.max(1,+$('eCus').value||45):+v;if(r.rep&&r.until<0)r.until=1439});
+$('eCus').oninput=ed((r,v)=>r.rep=Math.min(1440,Math.max(1,+v||1)));
+$('eUntil').onchange=ed((r,v)=>{if(v)r.until=t2m(v)});
+$('eSound').onchange=ed((r,v)=>r.sound=v?'/sounds/'+v:'');
+$('eIcon').onchange=ed((r,v)=>r.icon=v);
+segOn($('eSnd'),v=>{let r=S.reminders[cur];if(r){r.snd=v;dirty();sheetUI()}});
+$('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();sheetUI()}};
+
+/* ---- display ---- */
+function setTheme(t){S.theme=t;dirty();renderDisp()}
+function renderDisp(){document.querySelectorAll('.th').forEach(b=>b.classList.toggle('on',b.dataset.t==(S.theme||0)));
+ seg($('door'),S.doorbell||0);$('wake').classList.toggle('on',!!S.wakeMode);
+ $('doorh').textContent=['Plays the ding-dong and shows the door screen.','Shows the door screen without any sound.','Doorbell presses are ignored completely — no sound, no screen.'][S.doorbell||0]}
+segOn($('door'),v=>{S.doorbell=v;dirty();renderDisp()});
+$('wake').onclick=()=>{S.wakeMode=S.wakeMode?0:1;dirty();renderDisp()};
+function num(id,key){$(id).oninput=e=>{S[key]=+e.target.value;dirty()}}
+num('ring','ringSecs');num('autos','autoSecs');num('boff','battOff');num('bdeep','battDeep');
+$('wifi').onchange=e=>{S.wifiMode=+e.target.value;dirty()};
+$('tap').oninput=e=>{S.tapG=+e.target.value;$('tapv').textContent=S.tapG.toFixed(2)+' g';dirty()};
+
+/* ---- power windows ---- */
+function renderWins(){$('wins').innerHTML=S.power.length?S.power.map((w,i)=>`<div class=win>
+ <div><label class=f>From</label><input type=time value=${m2t(w.s)} onchange="wset(${i},'s',t2m(this.value))"></div>
+ <div><label class=f>To</label><input type=time value=${m2t(w.e)} onchange="wset(${i},'e',t2m(this.value))"></div>
+ <div class=m><select onchange="wset(${i},'m',+this.value)">${MODES.map((x,j)=>`<option value=${j}${j==w.m?' selected':''}>${x}</option>`).join('')}</select>
+ <button class=x onclick=delWin(${i}) aria-label=Remove>&#10005;</button></div></div>`).join(''):'<div class=empty style=padding:8px>Screen is always on.</div>'}
+function wset(i,k,v){S.power[i][k]=v;dirty()}
+function addWin(){if(S.power.length>=12){toast('Limit is 12 windows');return}S.power.push({s:1320,e:480,m:1});dirty();renderWins()}
+function delWin(i){S.power.splice(i,1);dirty();renderWins()}
+
+/* ---- media ---- */
+function fileRow(n,t){return `<div class=li><span>${esc(n)}</span><button class=x data-t="${t}" data-n="${esc(n)}" onclick="delFile(this.dataset.t,this.dataset.n)" aria-label=Delete>&#10005;</button></div>`}
+function renderMedia(){$('sounds').innerHTML=SOUNDS.length?SOUNDS.map(x=>fileRow(x,'sound')).join(''):'<p class=hint>No sounds uploaded yet.</p>';
+ $('images').innerHTML=IMAGES.length?IMAGES.map(x=>fileRow(x,'image')).join(''):'<p class=hint>No images uploaded yet.</p>'}
+async function delFile(t,n){if(!confirm('Delete '+n+' from the device?'))return;await post('/api/delete',{type:t,file:n});refreshFiles()}
+async function refreshFiles(){let s=await(await fetch('/api/state')).json();SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];renderMedia()}
+async function upSound(){let f=$('f').files[0];if(!f){toast('Choose a file first');return}
+ let fd=new FormData();fd.append('f',f,f.name);toast('Uploading…');await fetch('/api/upload',{method:'POST',body:fd});$('f').value='';await refreshFiles();toast('Sound uploaded')}
+async function upImg(){let f=$('img').files[0];if(!f){toast('Choose an image first');return}
  let nm=(f.name.replace(/\.[^.]+$/,'').replace(/[^a-z0-9]/gi,'')||'img').slice(0,24);
- let bm=await createImageBitmap(f);imsg.textContent=' converting...';
+ let bm=await createImageBitmap(f);toast('Converting…');
  for(let a of [[196,''],[104,'_h']]){let sz=a[0];
   let c=document.createElement('canvas');c.width=c.height=sz;let x=c.getContext('2d');
   x.fillStyle='#000';x.fillRect(0,0,sz,sz);
@@ -183,22 +353,40 @@ async function uploadImg(){let f=document.getElementById('img').files[0];if(!f)r
   for(let i=0;i<sz*sz;i++){let v=((d[i*4]&0xF8)<<8)|((d[i*4+1]&0xFC)<<3)|(d[i*4+2]>>3);buf[o++]=v&255;buf[o++]=v>>8}
   let fd=new FormData();fd.append('f',new Blob([buf]),nm+a[1]+'.bin');
   await fetch('/api/upload',{method:'POST',body:fd})}
- imsg.textContent=' ✓ '+nm+'.bin';await load()}
-setInterval(async()=>{try{let j=await(await fetch('/api/jerk')).json();
- let e=document.getElementById('jerk');if(e)e.textContent=j.jerk.toFixed(2)}catch(x){}},500);
-load();
+ $('img').value='';await refreshFiles();toast('Image added: '+nm+'.bin')}
+
+/* ---- device ---- */
+const ACT={test:[null,'Alert triggered on the device'],
+ reboot:['Reboot the device now?','Rebooting…'],
+ sleep:['Deep sleep now for a test? It wakes itself in about 20 s on USB. On battery the board powers OFF — press the PWR button to turn it back on.','Sleeping for about 20 s…'],
+ wifireset:['Forget the saved Wi-Fi and reopen the "Alfred-Setup" hotspot? Join it from your phone to pick a new network.','Reopening Wi-Fi setup — join "Alfred-Setup"']};
+async function act(a){if(ACT[a][0]&&!confirm(ACT[a][0]))return;await post('/api/'+a);toast(ACT[a][1])}
+async function loadRings(){try{let r=await(await fetch('/api/ringlog')).json(),R=r.rings||[];
+ $('ringlog').innerHTML=R.length?R.map(x=>`<div class=li><span>${esc(x)}</span></div>`).join(''):'<div class=empty style=padding:8px>No rings recorded yet.</div>'}catch(e){}}
+setInterval(async()=>{if(tab!=4||document.hidden)return;try{let j=await(await fetch('/api/jerk')).json();$('jerk').textContent=j.jerk.toFixed(2)}catch(e){}},500);
+
+/* ---- load / save ---- */
+async function load(){let s=await(await fetch('/api/state')).json();
+ SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
+ S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait})),
+  power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
+  wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30};
+ $('ring').value=S.ringSecs;$('autos').value=S.autoSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
+ $('tap').value=S.tapG;$('tapv').textContent=(+S.tapG).toFixed(2)+' g';
+ renderRems();renderDisp();renderWins();renderMedia()}
+async function saveAll(){try{let r=await post('/api/save',S);if(!r.ok)throw 0;$('save').classList.remove('on');toast('Saved to the device')}catch(e){toast('Could not save — is the device reachable?')}}
+load().catch(()=>toast('Could not reach the device'));
 </script></body></html>)HTML";
 
 // ------------------------------ handlers ------------------------------
-static void handleRoot() { server.send_P(200, "text/html", PAGE); }
+static void handleRoot() { server.send_P(200, "text/html; charset=utf-8", PAGE); }
 
 static void handleState() {
   JsonDocument doc;
   JsonArray rem = doc["reminders"].to<JsonArray>();
   for (int i = 0; i < g_scheduleCount; i++) {
     JsonObject o = rem.add<JsonObject>();
-    o["h"] = g_schedule[i].hour; o["m"] = g_schedule[i].minute;
-    o["name"] = g_schedule[i].name; o["sound"] = g_schedule[i].sound; o["icon"] = g_schedule[i].icon;
+    rem_to_json(g_schedule[i], o);       // time, name, sound, icon, repeat, alert style
   }
   JsonArray snd = doc["sounds"].to<JsonArray>();
   File dir = LittleFS.open("/sounds");
@@ -224,6 +412,9 @@ static void handleState() {
   doc["battDeep"] = g_battDeepSleep;
   doc["wifiMode"] = g_wifiMode;
   doc["wakeMode"] = g_wakeupMode;
+  doc["theme"]    = g_theme;
+  doc["doorbell"] = g_doorbellMode;
+  doc["autoSecs"] = g_autoHideSecs;
 
   String out; serializeJson(doc, out);
   server.send(200, "application/json", out);
@@ -236,10 +427,7 @@ static void handleSave() {
   for (JsonObject o : doc["reminders"].as<JsonArray>()) {
     if (n >= MAX_REM) break;
     Rem &r = g_schedule[n++];
-    r.hour = o["h"] | 0; r.minute = o["m"] | 0;
-    strncpy(r.name,  o["name"]  | "",     sizeof(r.name)  - 1); r.name[sizeof(r.name) - 1]   = 0;
-    strncpy(r.sound, o["sound"] | "",     sizeof(r.sound) - 1); r.sound[sizeof(r.sound) - 1] = 0;
-    strncpy(r.icon,  o["icon"]  | "milk", sizeof(r.icon)  - 1); r.icon[sizeof(r.icon) - 1]   = 0;
+    rem_from_json(r, o);
     r.accent = icon_accent(r.icon);
   }
   g_scheduleCount = n;
@@ -261,6 +449,9 @@ static void handleSave() {
   if (!doc["battDeep"].isNull()) { g_battDeepSleep = doc["battDeep"].as<int>(); if (g_battDeepSleep > 100) g_battDeepSleep = 100; if (g_battDeepSleep < 0) g_battDeepSleep = 0; }
   if (!doc["wifiMode"].isNull()) { g_wifiMode = doc["wifiMode"].as<int>(); }
   if (!doc["wakeMode"].isNull()) { g_wakeupMode = doc["wakeMode"].as<int>(); }
+  if (!doc["theme"].isNull())    { g_theme = doc["theme"].as<int>() == 1 ? 1 : 0; }
+  if (!doc["doorbell"].isNull()) { g_doorbellMode = doc["doorbell"].as<int>(); if (g_doorbellMode < 0 || g_doorbellMode > 2) g_doorbellMode = 0; }
+  if (!doc["autoSecs"].isNull()) { g_autoHideSecs = doc["autoSecs"].as<int>(); if (g_autoHideSecs < 5) g_autoHideSecs = 5; if (g_autoHideSecs > 300) g_autoHideSecs = 300; }
 
   schedule_save();
   scheduleDirty = true;

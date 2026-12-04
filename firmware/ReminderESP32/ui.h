@@ -4,6 +4,8 @@
 // Build the home screen + the (hidden) full-screen alert overlay.
 void ui_init();
 
+void ui_set_theme(int theme);   // 0 = big clock + small "up next"; 1 = big "up next" + small clock
+
 void ui_fs_init();   // register the LittleFS driver with LVGL (drive 'L')
 
 // Home screen updaters. `icon` may be a built-in lv_img_dsc_t* OR a path string

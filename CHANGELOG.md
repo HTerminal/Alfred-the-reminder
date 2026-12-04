@@ -3,6 +3,30 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — 2026-12-04
+
+### Added
+- **Repeating reminders.** A reminder can now repeat every 15 / 30 min, every
+  1 / 2 / 3 / 4 / 6 hours, or any custom number of minutes, from its start time
+  until a chosen "repeat until" time. The home screen's "up next" and the sleep
+  logic both follow the repeats.
+- **Alert style per reminder** — *Keep ringing* (as before), *Ring once* (chime +
+  sound one time, then quiet) or *Silent* (screen only, no sound).
+- **"Wait for my tap" per reminder** — on: the reminder stays on screen until you
+  tap the device; off: it leaves the screen by itself after the auto-hide time
+  (default 30 s, adjustable).
+- **Home screen themes** — *Clock first* (big time, small next event — the
+  original) and *Next event first* (the next reminder fills the screen, with a
+  small clock along the bottom).
+- **Doorbell mode** — *Ring + show*, *Silent (show only)* or *Off* (presses are
+  ignored completely).
+
+### Changed
+- **The web page is now a mobile app-style UI**: bottom tab bar (Reminders /
+  Display / Power / Media / Device), reminder cards that open a slide-up editor,
+  a floating add button, toggles and segmented controls, and a save bar that
+  appears when there are unsaved changes.
+
 ## [1.0.1] — 2026-07-14
 
 Bug-fix release. Fixes found from a real serial log off the device.
@@ -73,5 +97,6 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.1.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.0
 [1.0.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.0.1
 [1.0.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.0.0

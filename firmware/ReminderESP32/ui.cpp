@@ -60,6 +60,80 @@ static lv_img_dsc_t s_alertDsc;
 #define COL_LINE   0x18181C      // hairline
 #define COL_ACCENT 0x5AC8FA      // soft blue accent for the clock's AM/PM
 
+// ---- home-screen themes ----
+//  0 = clock-first : big clock on top, small "UP NEXT" row underneath (the original)
+//  1 = next-first  : the next reminder fills the screen, small clock along the bottom
+static int  s_theme    = 0;
+static bool s_nextIcon = true;      // the "up next" reminder has an icon (text-only ones re-flow)
+
+static void layout_clock() {
+  if (s_theme == 0) {
+    lv_obj_align(lbl_clock, LV_ALIGN_TOP_MID, -12, 40);
+    lv_obj_align_to(lbl_ampm, lbl_clock, LV_ALIGN_OUT_RIGHT_BOTTOM, 6, -9);
+    lv_obj_align(lbl_date, LV_ALIGN_TOP_MID, 0, 100);
+  } else {
+    // one centred line along the bottom:  8:30 AM   Mon, 12 Jan
+    lv_obj_update_layout(lbl_clock);                 // make the label widths current
+    int wc = lv_obj_get_width(lbl_clock), wa = lv_obj_get_width(lbl_ampm), wd = lv_obj_get_width(lbl_date);
+    int x = (LCD_W - (wc + 4 + wa + 12 + wd)) / 2;
+    lv_obj_align(lbl_clock, LV_ALIGN_TOP_LEFT, x, 252);
+    lv_obj_align(lbl_ampm,  LV_ALIGN_TOP_LEFT, x + wc + 4, 258);
+    lv_obj_align(lbl_date,  LV_ALIGN_TOP_LEFT, x + wc + 4 + wa + 12, 258);
+  }
+}
+
+static void layout_home() {
+  if (s_theme == 0) {
+    lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_font(lbl_ampm,  &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lbl_date,  &lv_font_montserrat_16, 0);
+    lv_obj_clear_flag(divider, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_align(lbl_next_hdr, LV_ALIGN_TOP_LEFT, 16, 150);
+    lv_obj_align(next_icon, LV_ALIGN_TOP_LEFT, 12, 166);
+    lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_color(lbl_next_time, lv_color_hex(COL_TEXT), 0);
+    lv_obj_align(lbl_next_time, LV_ALIGN_TOP_LEFT, 128, 190);
+    lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(lbl_next_name, lv_color_hex(COL_DIM), 0);
+    lv_obj_set_style_text_align(lbl_next_name, LV_TEXT_ALIGN_LEFT, 0);
+    lv_label_set_long_mode(lbl_next_name, LV_LABEL_LONG_WRAP);
+    lv_obj_set_size(lbl_next_name, 104, LV_SIZE_CONTENT);
+    lv_obj_align(lbl_next_name, LV_ALIGN_TOP_LEFT, 128, 220);
+  } else {
+    lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lbl_ampm,  &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(lbl_date,  &lv_font_montserrat_14, 0);
+    lv_obj_add_flag(divider, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_align(lbl_next_hdr, LV_ALIGN_TOP_MID, 0, 44);
+    lv_obj_align(next_icon, LV_ALIGN_TOP_MID, 0, 60);
+    lv_obj_set_style_text_color(lbl_next_time, lv_color_hex(COL_ACCENT), 0);
+    lv_obj_set_style_text_color(lbl_next_name, lv_color_hex(COL_TEXT), 0);
+    lv_obj_set_style_text_align(lbl_next_name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(lbl_next_name, LV_LABEL_LONG_DOT);    // clip long names with "..."
+    if (s_nextIcon) {                         // icon, then time + name under it
+      lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_28, 0);
+      lv_obj_align(lbl_next_time, LV_ALIGN_TOP_MID, 0, 166);
+      lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_20, 0);
+      lv_obj_set_size(lbl_next_name, 224, 48);
+      lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, 0, 200);
+    } else {                                  // text-only reminder: use the icon's space for big text
+      lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_48, 0);
+      lv_obj_align(lbl_next_time, LV_ALIGN_TOP_MID, 0, 72);
+      lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_28, 0);
+      lv_obj_set_size(lbl_next_name, 224, 104);
+      lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, 0, 136);
+    }
+  }
+  layout_clock();
+}
+
+void ui_set_theme(int theme) {
+  theme = theme == 1 ? 1 : 0;
+  if (theme == s_theme) return;
+  s_theme = theme;
+  layout_home();
+}
+
 static void flash_cb(lv_timer_t *t) {
   flash_ticks++;
   if (flash_ticks > (FLASH_SECONDS * 1000 / 400)) {     // settle after FLASH_SECONDS
@@ -217,13 +291,14 @@ void ui_update_clock(const char *hhmm, const char *ampm, const char *date) {
   lv_label_set_text(lbl_clock, hhmm);
   lv_label_set_text(lbl_ampm, ampm);
   lv_label_set_text(lbl_date, date);
-  lv_obj_align(lbl_clock, LV_ALIGN_TOP_MID, -12, 40);
-  lv_obj_align_to(lbl_ampm, lbl_clock, LV_ALIGN_OUT_RIGHT_BOTTOM, 6, -9);
+  layout_clock();                    // widths changed -> re-place (per theme)
 }
 
 void ui_update_next(const void *icon, const char *timestr, const char *name) {
   if (icon) { lv_obj_clear_flag(next_icon, LV_OBJ_FLAG_HIDDEN); lv_img_set_src(next_icon, icon); }
   else      { lv_obj_add_flag(next_icon, LV_OBJ_FLAG_HIDDEN); }   // text-only reminder
+  bool has = icon != nullptr;
+  if (has != s_nextIcon) { s_nextIcon = has; if (s_theme == 1) layout_home(); }
   lv_label_set_text(lbl_next_time, timestr);
   lv_label_set_text(lbl_next_name, name);
 }

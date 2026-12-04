@@ -8,7 +8,8 @@
 //    - shows a big clock + the next upcoming reminder
 //    - at each scheduled time it shows a full-screen icon + label and
 //      rings (10s on / 10s off) until you TAP the device (IMU) to dismiss
-//    - repeats every day, forever
+//      (per reminder: ring once, or silent; wait for a tap, or hide by itself)
+//    - repeats every day, forever — or every N minutes for a repeating reminder
 //
 //  See README.md for libraries, lv_conf.h settings and flashing steps.
 // =====================================================================
@@ -59,7 +60,7 @@ static void disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *c
 }
 
 // ------------------------- scheduler state ---------------------------
-static int      firedYday[MAX_REM];
+static long     firedStamp[MAX_REM];   // yday*1440 + minute of each reminder's last firing (-1 = none)
 static bool     timeReady   = false;
 static bool     webStarted  = false;
 static uint32_t lastTick    = 0;
@@ -73,6 +74,8 @@ static uint32_t  lastChime      = 0;
 static bool      ringing        = true;   // true = ringing phase, false = quiet phase
 static int       missedCount    = 0;      // reminders superseded before being tapped
 static const char *currentSound = nullptr; // WAV to play for the active alert
+static uint8_t   alertSnd       = SND_LOOP; // active reminder: ring until dismissed / ring once / silent
+static bool      alertWait      = true;     // active reminder: stay until tapped (false = hides by itself)
 
 // ------------------------- hardware state ----------------------------
 static bool          haveRTC   = false;
@@ -208,11 +211,11 @@ static int effReminderMin(int i) {
   return m;
 }
 
-// minutes until the next scheduled reminder (1..1440; 1441 if none)
+// minutes until the next scheduled reminder, repeats included (1..1440; 1441 if none)
 static int minutesToNextReminder(int nowMin) {
   int best = 1441;
   for (int i = 0; i < g_scheduleCount; i++) {
-    int d = effReminderMin(i) - nowMin; if (d <= 0) d += 1440;
+    int d = rem_next_delta(g_schedule[i], effReminderMin(i), nowMin);
     if (d < best) best = d;
   }
   return best;
@@ -361,8 +364,10 @@ static void startAlert(const Rem &r, AlertKind kind, int dispMin) {
   alertStart = ringPhaseStart = millis();
   ringing = true;
   currentSound = r.sound[0] ? r.sound : nullptr;
+  alertSnd  = (kind == KIND_DEMO) ? SND_ONCE : r.snd;   // the web "Test alert" always makes a sound
+  alertWait = r.wait;
   imu_arm();
-  playReminderAudio();
+  if (alertSnd != SND_SILENT) playReminderAudio();      // silent reminders only light the screen
   lastChime = millis();
 }
 
@@ -377,7 +382,7 @@ static void startDoorbell() {
   alertStart = lastChime = millis();
   currentSound = "/sounds/ring.wav";
   imu_arm();
-  if (haveAudio && !audio_play_file(currentSound)) audio_dingdong();
+  if (g_doorbellMode == 0 && haveAudio && !audio_play_file(currentSound)) audio_dingdong();  // mode 1 = silent
   lastChime = millis();
   time_t nowt = time(nullptr);
   if (nowt > 1000000000) ringlog_add((uint32_t)nowt);   // log the ring if the clock is set
@@ -406,7 +411,7 @@ static void serviceAlert() {
     if (dismiss || now - alertStart >= (uint32_t)g_ringSecs * 1000UL) {
       audio_stop(); ui_hide_alert(); return;          // wiggle stops inside ui_hide_alert
     }
-    if (haveAudio && !audio_busy() && now - lastChime >= 300) {   // replay if it ends early
+    if (g_doorbellMode == 0 && haveAudio && !audio_busy() && now - lastChime >= 300) {   // replay if it ends early
       if (!audio_play_file(currentSound)) audio_dingdong();
       lastChime = millis();
     }
@@ -415,6 +420,11 @@ static void serviceAlert() {
 
   // KIND_REMINDER
   if (dismiss) { audio_stop(); ui_hide_alert(); return; }
+  // "don't wait for a tap": leave the screen by itself once the sound has finished
+  if (!alertWait && !audio_busy() && now - alertStart >= (uint32_t)g_autoHideSecs * 1000UL) {
+    ui_hide_alert(); return;
+  }
+  if (alertSnd != SND_LOOP) return;        // ring-once / silent: nothing to repeat, just stay on screen
   if (ringing) {
     if (now - ringPhaseStart >= (uint32_t)RING_ON_SECONDS * 1000UL) {
       ringing = false; ringPhaseStart = now; audio_stop();        // -> quiet phase
@@ -436,10 +446,9 @@ static void refreshNext(const struct tm &now) {
   int nowMin = now.tm_hour * 60 + now.tm_min;
   int best = 0, bestDelta = 100000, bestMin = 0;
   for (int i = 0; i < g_scheduleCount; i++) {
-    int rmin = effReminderMin(i);              // shifted to wake time in wake-up mode
-    int d = rmin - nowMin;
-    if (d <= 0) d += 1440;           // wrap to tomorrow
-    if (d < bestDelta) { bestDelta = d; best = i; bestMin = rmin; }
+    // next firing of this reminder (repeats included; shifted to wake time in wake-up mode)
+    int d = rem_next_delta(g_schedule[i], effReminderMin(i), nowMin);
+    if (d < bestDelta) { bestDelta = d; best = i; bestMin = (nowMin + d) % 1440; }
   }
   char t[12];
   fmt12(bestMin / 60, bestMin % 60, t, sizeof(t));
@@ -493,7 +502,7 @@ void setup() {
   ui_update_status("offline");                 // until WiFi connects (system runs from the RTC)
   s_battPct = battery_percent();
   ui_update_battery(s_battPct);                // show the gauge right away
-  for (int i = 0; i < MAX_REM; i++) firedYday[i] = -1;
+  for (int i = 0; i < MAX_REM; i++) firedStamp[i] = -1;
 
   // ---- I2C peripherals (RTC + audio codec share the bus) ----
   bool rtcFound = i2cAutodetect();
@@ -533,6 +542,7 @@ void setup() {
   ui_fs_init();        // let LVGL load images from LittleFS ("L:/images/x.bin")
   if (!LittleFS.exists("/images")) LittleFS.mkdir("/images");
   schedule_load();     // /config.json (web-edited) or the built-in default
+  ui_set_theme(g_theme);   // home-screen layout chosen on the web page
   ringlog_begin();     // last-100 doorbell ring history (shown on the web page)
 
   // On a real power-on (not a deep-sleep timer wake), show the config summary ~3s.
@@ -580,7 +590,7 @@ void loop() {
 
   // 2) doorbell (ESP-NOW) + ring/quiet cycle + tap-to-dismiss
 #if ENABLE_DOORBELL
-  if (espnow_ring_pending()) startDoorbell();
+  if (espnow_ring_pending() && g_doorbellMode != 2) startDoorbell();   // mode 2 = doorbell switched off
 #endif
   serviceAlert();
 
@@ -596,9 +606,9 @@ void loop() {
       }
       wakeShift = ((tw.tm_hour * 60 + tw.tm_min) - anchor + 1440) % 1440;
       wakeTapped = true; wakeDay = tw.tm_yday;
-      for (int i = 0; i < MAX_REM; i++) firedYday[i] = -1;
+      for (int i = 0; i < MAX_REM; i++) firedStamp[i] = -1;
       ui_wake_prompt(false);
-      firedYday[fi] = tw.tm_yday;
+      firedStamp[fi] = (long)tw.tm_yday * 1440 + tw.tm_hour * 60 + tw.tm_min;
       startAlert(g_schedule[fi], KIND_REMINDER, effReminderMin(fi));   // fire the 1st reminder now (at wake time)
       Serial.printf("[wake] tapped: shift %d min; first reminder now\n", wakeShift);
     }
@@ -634,7 +644,8 @@ void loop() {
   if (webStarted) {
     webconfig_loop();
     if (webconfig_schedule_dirty()) {             // settings edited on the web
-      for (int i = 0; i < MAX_REM; i++) firedYday[i] = -1;
+      for (int i = 0; i < MAX_REM; i++) firedStamp[i] = -1;
+      ui_set_theme(g_theme);                      // apply a theme change straight away
       wakeTapped = false;                         // re-arm wake-up prompt instantly on save
       wifiParked = false;                         // re-evaluate WiFi after a change
       WiFi.setAutoReconnect(true);
@@ -736,15 +747,17 @@ void loop() {
       // wake-up mode: re-arm the "Awake?" prompt at the start of a new day
       if (g_wakeupMode && wakeTapped && tnow.tm_yday != wakeDay) wakeTapped = false;
 
-      // fire reminders (once per day each). In wake-up mode nothing fires until the
-      // user taps "Awake?"; after that they fire at shifted times (gaps preserved).
+      // fire reminders — once a day, or every N minutes for a repeating one (each
+      // firing happens once: firedStamp remembers the day+minute it last went off).
+      // In wake-up mode nothing fires until the user taps "Awake?"; after that they
+      // fire at shifted times (gaps preserved).
       int curMin = tnow.tm_hour * 60 + tnow.tm_min;
+      long stamp = (long)tnow.tm_yday * 1440 + curMin;
       for (int i = 0; i < g_scheduleCount; i++) {
         if (g_wakeupMode && !wakeTapped) break;           // waiting for the wake tap
-        int fm = effReminderMin(i);                       // shifted to the wake time in wake-up mode
-        if (curMin == fm && firedYday[i] != tnow.tm_yday) {
-          firedYday[i] = tnow.tm_yday;
-          startAlert(g_schedule[i], KIND_REMINDER, fm);   // ring until tapped
+        if (firedStamp[i] != stamp && rem_occurs(g_schedule[i], effReminderMin(i), curMin)) {
+          firedStamp[i] = stamp;
+          startAlert(g_schedule[i], KIND_REMINDER, curMin);
           break;
         }
       }
