@@ -7,7 +7,7 @@
 // Printed in the serial boot banner — handy when debugging a flashed unit
 // ("which build is actually on this board?"). Watch it at 115200 baud.
 // Bumping this is what cuts a new release: CI builds and publishes v<FW_VERSION>.
-#define FW_VERSION      "1.1.2"
+#define FW_VERSION      "1.2.0"
 
 // ---------- Wi-Fi : set up once from your phone (no hardcoded password) ---
 //  There is NO Wi-Fi name or password stored in this firmware, so nothing

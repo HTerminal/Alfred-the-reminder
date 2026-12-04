@@ -6,6 +6,16 @@ void ui_init();
 
 void ui_set_theme(int theme);   // 0 = big clock + small "up next"; 1 = big "up next" + small clock
 
+// Home-screen layout, per theme. Every element can be moved, resized and hidden
+// from the web page's screen designer; the defaults give the two built-in looks.
+//   x = horizontal CENTRE of the element (0..240), y = its top edge (0..280)
+//   size = text height in px (14/16/20/24/28/36/48); ignored for the icon
+enum { EL_CLOCK, EL_DATE, EL_HDR, EL_ICON, EL_ETIME, EL_ENAME, EL_COUNT };
+struct UiElem { int16_t x, y; uint8_t size, show; };
+extern UiElem g_layout[2][EL_COUNT];
+void ui_layout_defaults();      // reset both themes to the built-in layouts
+void ui_apply_layout();         // re-place everything from g_layout (current theme)
+
 void ui_fs_init();   // register the LittleFS driver with LVGL (drive 'L')
 
 // Home screen updaters. `icon` may be a built-in lv_img_dsc_t* OR a path string

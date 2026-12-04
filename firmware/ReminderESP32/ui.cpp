@@ -60,86 +60,90 @@ static lv_img_dsc_t s_alertDsc;
 #define COL_LINE   0x18181C      // hairline
 #define COL_ACCENT 0x5AC8FA      // soft blue accent for the clock's AM/PM
 
-// ---- home-screen themes ----
-//  0 = clock-first : big clock on top, small "UP NEXT" row underneath (the original)
-//  1 = next-first  : the next reminder fills the screen, small clock along the bottom
+// ---- home-screen layout ----
+//  Two themes, each a table of 6 movable elements (see UiElem in ui.h). The
+//  defaults reproduce the two built-in looks; the web "screen designer" lets the
+//  user drag every element, resize the text and hide things, per theme.
+//    theme 0 = clock-first : big clock on top, small "UP NEXT" row underneath
+//    theme 1 = next-first  : big event time + icon, small clock along the bottom
+static const UiElem LAYOUT_DEFAULT[2][EL_COUNT] = {
+  //  clock            date              "UP NEXT"        icon              event time        event name
+  { {108,  40, 48, 1}, {120, 100, 16, 1}, { 56, 150, 14, 1}, { 64, 166, 104, 1}, {172, 190, 20, 1}, {180, 220, 16, 1} },
+  { { 72, 252, 20, 1}, {168, 256, 14, 1}, {120,  40, 14, 1}, {120, 112, 104, 1}, {108,  56, 48, 1}, {120, 222, 20, 1} },
+};
+UiElem g_layout[2][EL_COUNT];
 static int  s_theme    = 0;
-static bool s_nextIcon = true;      // the "up next" reminder has an icon (text-only ones re-flow)
+static bool s_nextIcon = true;      // the "up next" reminder has an icon to show
 
-static void layout_clock() {
-  if (s_theme == 0) {
-    lv_obj_align(lbl_clock, LV_ALIGN_TOP_MID, -12, 40);
-    lv_obj_align_to(lbl_ampm, lbl_clock, LV_ALIGN_OUT_RIGHT_BOTTOM, 6, -9);
-    lv_obj_align(lbl_date, LV_ALIGN_TOP_MID, 0, 100);
-  } else {
-    // one centred line along the bottom:  8:30 AM   Mon, 12 Jan
-    lv_obj_update_layout(lbl_clock);                 // make the label widths current
-    int wc = lv_obj_get_width(lbl_clock), wa = lv_obj_get_width(lbl_ampm), wd = lv_obj_get_width(lbl_date);
-    int x = (LCD_W - (wc + 4 + wa + 12 + wd)) / 2;
-    lv_obj_align(lbl_clock, LV_ALIGN_TOP_LEFT, x, 252);
-    lv_obj_align(lbl_ampm,  LV_ALIGN_TOP_LEFT, x + wc + 4, 258);
-    lv_obj_align(lbl_date,  LV_ALIGN_TOP_LEFT, x + wc + 4 + wa + 12, 258);
-  }
+void ui_layout_defaults() { memcpy(g_layout, LAYOUT_DEFAULT, sizeof(g_layout)); }
+
+// nearest built-in Montserrat face at or below the requested pixel size
+static const lv_font_t *font_px(int px) {
+  if (px >= 48) return &lv_font_montserrat_48;
+#if LV_FONT_MONTSERRAT_36
+  if (px >= 36) return &lv_font_montserrat_36;
+#endif
+  if (px >= 28) return &lv_font_montserrat_28;
+#if LV_FONT_MONTSERRAT_24
+  if (px >= 24) return &lv_font_montserrat_24;
+#endif
+  if (px >= 20) return &lv_font_montserrat_20;
+  if (px >= 16) return &lv_font_montserrat_16;
+  return &lv_font_montserrat_14;
 }
 
-// next-first theme: centre the big event time with its small AM/PM tucked to the right
-static void layout_next_time() {
-  bool ap = lv_label_get_text(lbl_next_ampm)[0] != 0;
-  lv_obj_align(lbl_next_time, LV_ALIGN_TOP_MID, ap ? -12 : 0, s_nextIcon ? 56 : 72);
-  lv_obj_align_to(lbl_next_ampm, lbl_next_time, LV_ALIGN_OUT_RIGHT_BOTTOM, 6, -9);
+static void set_shown(lv_obj_t *o, bool on) {
+  if (on) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
-static void layout_home() {
-  if (s_theme == 0) {
-    lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_48, 0);
-    lv_obj_set_style_text_font(lbl_ampm,  &lv_font_montserrat_20, 0);
-    lv_obj_set_style_text_font(lbl_date,  &lv_font_montserrat_16, 0);
-    lv_obj_clear_flag(divider, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_align(lbl_next_hdr, LV_ALIGN_TOP_LEFT, 16, 150);
-    lv_obj_align(next_icon, LV_ALIGN_TOP_LEFT, 12, 166);
-    lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_20, 0);
-    lv_obj_set_style_text_color(lbl_next_time, lv_color_hex(COL_TEXT), 0);
-    lv_obj_align(lbl_next_time, LV_ALIGN_TOP_LEFT, 128, 190);
-    lv_obj_add_flag(lbl_next_ampm, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_text_color(lbl_next_name, lv_color_hex(COL_DIM), 0);
-    lv_obj_set_style_text_align(lbl_next_name, LV_TEXT_ALIGN_LEFT, 0);
-    lv_label_set_long_mode(lbl_next_name, LV_LABEL_LONG_WRAP);
-    lv_obj_set_size(lbl_next_name, 104, LV_SIZE_CONTENT);
-    lv_obj_align(lbl_next_name, LV_ALIGN_TOP_LEFT, 128, 220);
-  } else {
-    lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, 0);
-    lv_obj_set_style_text_font(lbl_ampm,  &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_font(lbl_date,  &lv_font_montserrat_14, 0);
-    lv_obj_add_flag(divider, LV_OBJ_FLAG_HIDDEN);
-    // The event time is the hero here: same 48px digits + small AM/PM as the big clock.
-    lv_obj_align(lbl_next_hdr, LV_ALIGN_TOP_MID, 0, 40);
-    lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_48, 0);
-    lv_obj_set_style_text_color(lbl_next_time, lv_color_hex(COL_TEXT), 0);
-    lv_obj_clear_flag(lbl_next_ampm, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_color(lbl_next_name, lv_color_hex(COL_TEXT), 0);
-    lv_obj_set_style_text_align(lbl_next_name, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(lbl_next_name, LV_LABEL_LONG_DOT);    // clip long names with "..."
-    if (s_nextIcon) {                         // big time, then the icon, then the name
-      lv_obj_align(next_icon, LV_ALIGN_TOP_MID, 0, 112);
-      lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_20, 0);
-      lv_obj_set_size(lbl_next_name, 224, 24);
-      lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, 0, 222);
-    } else {                                  // text-only reminder: use the icon's space for big text
-      lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_28, 0);
-      lv_obj_set_size(lbl_next_name, 224, 104);
-      lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, 0, 136);
-    }
-    layout_next_time();
-  }
-  layout_clock();
+// A time = big digits centred on e.x, with a small AM/PM hanging off the right.
+static void place_time(lv_obj_t *digits, lv_obj_t *ampm, const UiElem &e) {
+  bool big = e.size >= 36;
+  set_shown(digits, e.show); set_shown(ampm, e.show);
+  lv_obj_set_style_text_font(digits, font_px(e.size), 0);
+  lv_obj_set_style_text_font(ampm, font_px(big ? 20 : 14), 0);
+  lv_obj_align(digits, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y);
+  lv_obj_align_to(ampm, digits, LV_ALIGN_OUT_RIGHT_BOTTOM, big ? 6 : 4, big ? -(e.size / 5) : -(e.size / 12));
+}
+
+static void place_label(lv_obj_t *l, const UiElem &e) {
+  set_shown(l, e.show);
+  lv_obj_set_style_text_font(l, font_px(e.size), 0);
+  lv_obj_align(l, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y);
+}
+
+void ui_apply_layout() {
+  const UiElem *L = g_layout[s_theme];
+  lv_obj_add_flag(divider, LV_OBJ_FLAG_HIDDEN);          // fixed hairline doesn't suit a movable layout
+  place_time(lbl_clock, lbl_ampm, L[EL_CLOCK]);
+  place_label(lbl_date, L[EL_DATE]);
+  place_label(lbl_next_hdr, L[EL_HDR]);
+  set_shown(next_icon, L[EL_ICON].show && s_nextIcon);
+  lv_obj_align(next_icon, LV_ALIGN_TOP_MID, L[EL_ICON].x - LCD_W / 2, L[EL_ICON].y);
+  place_time(lbl_next_time, lbl_next_ampm, L[EL_ETIME]);
+
+  // event name: centred on its x, as wide as fits symmetrically on the panel
+  const UiElem &n = L[EL_ENAME];
+  int half = n.x < LCD_W - n.x ? n.x : LCD_W - n.x;
+  int w = 2 * half - 8; if (w < 48) w = 48;
+  const lv_font_t *f = font_px(n.size);
+  set_shown(lbl_next_name, n.show);
+  lv_obj_set_style_text_font(lbl_next_name, f, 0);
+  lv_obj_set_style_text_align(lbl_next_name, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_color(lbl_next_name, lv_color_hex(s_theme == 1 ? COL_TEXT : COL_DIM), 0);
+  // keep long names from running down over whatever sits below: up to 3 lines
+  // (1 line in the next-first theme, where the clock is right underneath), then "..."
+  lv_label_set_long_mode(lbl_next_name, LV_LABEL_LONG_DOT);
+  int lines = s_theme == 1 ? 1 : 3;
+  int room  = (LCD_H - n.y) / lv_font_get_line_height(f);
+  if (lines > room) lines = room < 1 ? 1 : room;
+  lv_obj_set_size(lbl_next_name, w, lines * lv_font_get_line_height(f));
+  lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, n.x - LCD_W / 2, n.y);
 }
 
 void ui_set_theme(int theme) {
-  theme = theme == 1 ? 1 : 0;
-  if (theme == s_theme) return;
-  s_theme = theme;
-  layout_home();
+  s_theme = theme == 1 ? 1 : 0;
+  ui_apply_layout();                 // also re-applies after the layout was edited on the web
 }
 
 static void flash_cb(lv_timer_t *t) {
@@ -214,7 +218,6 @@ void ui_init() {
   lv_obj_set_style_text_font(lbl_next_ampm, &lv_font_montserrat_20, 0);
   lv_obj_set_style_text_color(lbl_next_ampm, lv_color_hex(COL_ACCENT), 0);
   lv_label_set_text(lbl_next_ampm, "");
-  lv_obj_add_flag(lbl_next_ampm, LV_OBJ_FLAG_HIDDEN);
 
   lbl_next_name = lv_label_create(scr);
   lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_16, 0);
@@ -251,6 +254,9 @@ void ui_init() {
   lv_obj_set_style_text_color(lbl_batt, lv_color_hex(COL_DIM), 0);
   lv_label_set_text(lbl_batt, "");
   lv_obj_align(lbl_batt, LV_ALIGN_TOP_RIGHT, -8, 8);
+
+  ui_layout_defaults();     // schedule_load() may overwrite this with the saved layout
+  ui_apply_layout();
 
   // =================== full-screen alert overlay ===================
   alert_layer = lv_obj_create(lv_layer_top());
@@ -305,24 +311,20 @@ void ui_update_clock(const char *hhmm, const char *ampm, const char *date) {
   lv_label_set_text(lbl_clock, hhmm);
   lv_label_set_text(lbl_ampm, ampm);
   lv_label_set_text(lbl_date, date);
-  layout_clock();                    // widths changed -> re-place (per theme)
+  place_time(lbl_clock, lbl_ampm, g_layout[s_theme][EL_CLOCK]);   // digit width changed -> re-hang AM/PM
 }
 
 void ui_update_next(const void *icon, const char *timestr, const char *name) {
-  if (icon) { lv_obj_clear_flag(next_icon, LV_OBJ_FLAG_HIDDEN); lv_img_set_src(next_icon, icon); }
-  else      { lv_obj_add_flag(next_icon, LV_OBJ_FLAG_HIDDEN); }   // text-only reminder
-  bool has = icon != nullptr;
-  if (has != s_nextIcon) { s_nextIcon = has; if (s_theme == 1) layout_home(); }
-  if (s_theme == 1) {                // "10:30 AM" -> big "10:30" + small "AM", like the main clock
-    char t[16]; strncpy(t, timestr, sizeof(t) - 1); t[sizeof(t) - 1] = 0;
-    char *sp = strchr(t, ' ');
-    if (sp) *sp = 0;
-    lv_label_set_text(lbl_next_time, t);
-    lv_label_set_text(lbl_next_ampm, sp ? sp + 1 : "");
-    layout_next_time();
-  } else {
-    lv_label_set_text(lbl_next_time, timestr);
-  }
+  s_nextIcon = icon != nullptr;                       // text-only reminders have no icon
+  if (s_nextIcon) lv_img_set_src(next_icon, icon);
+  set_shown(next_icon, s_nextIcon && g_layout[s_theme][EL_ICON].show);
+  // "10:30 AM" -> digits "10:30" + small "AM", the same way the main clock is drawn
+  char t[16]; strncpy(t, timestr, sizeof(t) - 1); t[sizeof(t) - 1] = 0;
+  char *sp = strchr(t, ' ');
+  if (sp) *sp = 0;
+  lv_label_set_text(lbl_next_time, t);
+  lv_label_set_text(lbl_next_ampm, sp ? sp + 1 : "");
+  place_time(lbl_next_time, lbl_next_ampm, g_layout[s_theme][EL_ETIME]);
   lv_label_set_text(lbl_next_name, name);
 }
 

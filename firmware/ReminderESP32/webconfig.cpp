@@ -3,6 +3,7 @@
 #include "webconfig.h"
 #include "config.h"
 #include "schedule.h"
+#include "ui.h"
 #include "imu.h"
 #include "ringlog.h"
 #include <Arduino.h>
@@ -94,6 +95,18 @@ input[type=file]{font-size:14px;padding:9px}
 .scr .ic{border-radius:6px;background:linear-gradient(135deg,#f2c14e,#f2994a)}
 .scr .row{display:flex;gap:6px;align-items:center;margin-top:auto;width:100%}
 .scr hr{width:100%;border:0;border-top:1px solid #23262d;margin:7px 0 0}
+/* screen designer */
+.devw{margin:12px auto 4px}
+.dev{position:relative;width:240px;height:280px;background:#000;border-radius:34px;overflow:hidden;transform-origin:0 0;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 0 1px #3a404b;font-family:Montserrat,system-ui,sans-serif;font-weight:500;line-height:1.15;color:#fff}
+.dev .fx{position:absolute;font-size:14px;color:#5ac8fa;pointer-events:none}
+.el{position:absolute;transform:translateX(-50%);white-space:nowrap;cursor:grab;outline:1px dashed transparent;outline-offset:3px;border-radius:4px}
+.el.sel{outline-color:var(--acc)}
+.el.off{opacity:.28;outline-color:#666}
+.el i{position:absolute;left:100%;font-style:normal;color:#5ac8fa}
+.el.ic{width:104px;height:104px;border-radius:22px;background:linear-gradient(135deg,#f2c14e,#f2994a);display:flex;align-items:center;justify-content:center;font-size:13px;color:#3a2606;font-weight:700}
+.elbar{display:flex;align-items:center;gap:10px;margin-top:12px}
+.elbar b{flex:1;font-size:15px}
+.elbar select{width:auto;min-width:104px}
 /* fab, save bar, tabs, sheet, toast */
 .fab{position:fixed;right:18px;bottom:calc(var(--tab) + 18px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;border-radius:20px;background:var(--acc);color:#06140c;font-size:30px;line-height:1;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none}
 .fab.on{display:block}
@@ -133,6 +146,15 @@ input[type=file]{font-size:14px;padding:9px}
     <div style="font-size:15px;font-weight:600;color:#5ac8fa;margin-top:3px">10:30 AM</div><div style="font-size:10px">Breakfast</div>
     <div class=sm style=margin-top:auto>8:30 AM &middot; Mon, 12 Jan</div></div>
    <b>Next event first</b><span>Big next event, small time</span></button>
+ </div>
+
+ <div class=sec>Screen designer</div>
+ <div class=card>
+  <p class=hint style=margin:0>This is what the device shows for the selected theme. <b>Drag</b> anything to move it. <b>Tap</b> it to change its size or hide it.</p>
+  <div class=devw id=devw><div class=dev id=dev></div></div>
+  <div class=elbar><b id=elN></b><select id=elS aria-label="Text size"></select><button class=tg id=elV aria-label="Show or hide"></button></div>
+  <p class=hint id=elH></p>
+  <button class="btn w" style=margin-top:12px onclick=resetLay()>Reset this theme to default</button>
  </div>
 
  <div class=sec>Doorbell</div>
@@ -274,7 +296,7 @@ function segOn(el,cb){el.onclick=e=>{let b=e.target.closest('button');if(!b)retu
 [...$('tabs').children].forEach((b,i)=>b.onclick=()=>{tab=i;
  [...$('tabs').children].forEach((x,j)=>x.classList.toggle('on',i==j));
  for(let j=0;j<5;j++)$('p'+j).classList.toggle('on',i==j);
- $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==4)loadRings()});
+ $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==1)fitDev();if(i==4)loadRings()});
 
 /* ---- reminders ---- */
 function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60+R[a].m-R[b].h*60-R[b].m);
@@ -320,7 +342,37 @@ $('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();s
 
 /* ---- display ---- */
 function setTheme(t){S.theme=t;dirty();renderDisp()}
-function renderDisp(){document.querySelectorAll('.th').forEach(b=>b.classList.toggle('on',b.dataset.t==(S.theme||0)));
+
+/* ---- screen designer: a live copy of the 240x280 device screen ---- */
+const DEF=[[[108,40,48,1],[120,100,16,1],[56,150,14,1],[64,166,104,1],[172,190,20,1],[180,220,16,1]],
+ [[72,252,20,1],[168,256,14,1],[120,40,14,1],[120,112,104,1],[108,56,48,1],[120,222,20,1]]];
+const ELN=['Current time','Date','"UP NEXT" label','Event image','Event time','Event name'],SIZES=[14,16,20,24,28,36,48];
+let sel=0,drag=null,K=1;
+const lay=()=>S.layout[S.theme||0];
+function timeEl(e,d,ap){let b=e[2]>=36;return `${d}<i style="font-size:${b?20:14}px;margin-left:${b?6:4}px;bottom:${b?Math.floor(e[2]/5):Math.floor(e[2]/12)}px">${ap}</i>`}
+function renderDev(){let L=lay(),t=S.theme||0,h='<div class=fx style="left:0;right:0;top:6px;text-align:center">192.168.1.20</div><div class=fx style="right:10px;top:8px;color:#6e7686">82%</div>';
+ const el=(i,cls,st,inner)=>`<div class="el ${cls}${i==sel?' sel':''}${L[i][3]?'':' off'}" data-i=${i} style="left:${L[i][0]}px;top:${L[i][1]}px;${st}">${inner}</div>`;
+ h+=el(0,'',`font-size:${L[0][2]}px`,timeEl(L[0],'8:30','AM'));
+ h+=el(1,'',`font-size:${L[1][2]}px;color:#6e7686`,'Fri, 04 Dec');
+ h+=el(2,'',`font-size:${L[2][2]}px;color:#6e7686;letter-spacing:3px`,'UP NEXT');
+ h+=el(3,'ic','','image');
+ h+=el(4,'',`font-size:${L[4][2]}px`,timeEl(L[4],'10:30','AM'));
+ let w=Math.max(48,2*Math.min(L[5][0],240-L[5][0])-8);
+ h+=el(5,'',`font-size:${L[5][2]}px;width:${w}px;text-align:center;overflow:hidden;text-overflow:ellipsis;color:${t?'#fff':'#6e7686'}`,'Breakfast');
+ $('dev').innerHTML=h;
+ $('elN').textContent=ELN[sel];$('elS').style.display=sel==3?'none':'';$('elS').value=L[sel][2];$('elV').classList.toggle('on',!!L[sel][3]);
+ $('elH').textContent=(L[sel][3]?'Shown':'Hidden on the device')+' · position '+L[sel][0]+', '+L[sel][1]}
+function fitDev(){let w=$('devw').parentNode.clientWidth-28;if(w<=0)return;K=Math.min(1.3,w/240);$('dev').style.transform='scale('+K+')';$('devw').style.width=240*K+'px';$('devw').style.height=280*K+'px'}
+$('elS').innerHTML=SIZES.map(x=>`<option value=${x}>Size ${x}</option>`).join('');
+$('elS').onchange=e=>{lay()[sel][2]=+e.target.value;dirty();renderDev()};
+$('elV').onclick=()=>{let L=lay()[sel];L[3]=L[3]?0:1;dirty();renderDev()};
+function resetLay(){if(!confirm('Put this theme back to its default layout?'))return;S.layout[S.theme||0]=JSON.parse(JSON.stringify(DEF[S.theme||0]));dirty();renderDev()}
+$('dev').onpointerdown=e=>{let x=e.target.closest('.el');if(!x)return;sel=+x.dataset.i;let L=lay()[sel];drag={x:e.clientX,y:e.clientY,ox:L[0],oy:L[1]};try{$('dev').setPointerCapture(e.pointerId)}catch(_){}renderDev();e.preventDefault()};
+$('dev').onpointermove=e=>{if(!drag)return;let L=lay()[sel],nx=Math.round(drag.ox+(e.clientX-drag.x)/K),ny=Math.round(drag.oy+(e.clientY-drag.y)/K);
+ if(Math.abs(nx-120)<5)nx=120;L[0]=Math.min(240,Math.max(0,nx));L[1]=Math.min(268,Math.max(0,ny));dirty();renderDev()};
+$('dev').onpointerup=$('dev').onpointercancel=()=>{drag=null};
+addEventListener('resize',()=>{fitDev()});
+function renderDisp(){fitDev();renderDev();document.querySelectorAll('.th').forEach(b=>b.classList.toggle('on',b.dataset.t==(S.theme||0)));
  let d=S.doorbell||0;$('doorOn').classList.toggle('on',d!=2);$('doorSnd').classList.toggle('on',d==0);$('doorX').style.display=d==2?'none':'';
  $('wake').classList.toggle('on',!!S.wakeMode);
  $('doorh').textContent=d==2?'Off — button presses are ignored completely.':'On — the door screen appears when someone presses the button.'}
@@ -380,7 +432,8 @@ async function load(){let s=await(await fetch('/api/state')).json();
  SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
  S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
-  wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30};
+  wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30,
+  layout:Array.isArray(s.layout)&&s.layout.length==2&&s.layout.every(t=>Array.isArray(t)&&t.length==6)?s.layout:JSON.parse(JSON.stringify(DEF))};
  $('ring').value=S.ringSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
  $('tap').value=S.tapG;$('tapv').textContent=(+S.tapG).toFixed(2)+' g';
  renderRems();renderDisp();renderWins();renderMedia()}
@@ -425,6 +478,7 @@ static void handleState() {
   doc["theme"]    = g_theme;
   doc["doorbell"] = g_doorbellMode;
   doc["autoSecs"] = g_autoHideSecs;
+  layout_to_json(doc["layout"].to<JsonArray>());
 
   String out; serializeJson(doc, out);
   server.send(200, "application/json", out);
@@ -462,6 +516,7 @@ static void handleSave() {
   if (!doc["theme"].isNull())    { g_theme = doc["theme"].as<int>() == 1 ? 1 : 0; }
   if (!doc["doorbell"].isNull()) { g_doorbellMode = doc["doorbell"].as<int>(); if (g_doorbellMode < 0 || g_doorbellMode > 2) g_doorbellMode = 0; }
   if (!doc["autoSecs"].isNull()) { g_autoHideSecs = doc["autoSecs"].as<int>(); if (g_autoHideSecs < 5) g_autoHideSecs = 5; if (g_autoHideSecs > 300) g_autoHideSecs = 300; }
+  layout_from_json(doc["layout"]);
 
   schedule_save();
   scheduleDirty = true;

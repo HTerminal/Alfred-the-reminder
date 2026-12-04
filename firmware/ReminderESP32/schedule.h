@@ -46,6 +46,10 @@ void rem_to_json(const Rem &r, JsonObject o);
 bool rem_occurs(const Rem &r, int effStart, int minuteOfDay);        // does it fire at that minute?
 int  rem_next_delta(const Rem &r, int effStart, int nowMin);          // minutes to its next firing (1..1440)
 
+// Home-screen layout (g_layout in ui.h) <-> JSON: [[ [x,y,size,show] x6 ] x2 themes]
+void layout_to_json(JsonArray a);
+void layout_from_json(JsonVariant v);   // missing / malformed entries keep their current value
+
 int power_mode_now(int minutesOfDay);   // PowerMode active at that minute-of-day (PWR_ON if uncovered)
 
 void schedule_load();      // /config.json -> g_schedule (falls back to defaults)

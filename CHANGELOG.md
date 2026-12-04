@@ -3,6 +3,23 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-04
+
+### Added
+- **Screen designer** on the web page's Display tab: a live copy of the device's
+  240x280 home screen. **Drag** the current time, date, "UP NEXT" label, event
+  image, event time and event name anywhere; tap one to change its **text size**
+  (14 / 16 / 20 / 24 / 28 / 36 / 48) or **hide** it. Each theme keeps its own
+  layout, with a reset-to-default button.
+- The current time and the event time can now be sized independently in **both**
+  themes, and the event image can be shown or hidden in either.
+- Montserrat 24 and 36 fonts enabled (`lv_conf.h`) for the new size choices.
+
+### Changed
+- The home screen is now drawn from a saved layout table instead of fixed
+  positions. Default layouts match the previous two themes, except the faint
+  divider line in *Clock first* is gone and the event name is centred.
+
 ## [1.1.2] — 2026-12-04
 
 ### Added
@@ -116,6 +133,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.2.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.2.0
 [1.1.2]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.2
 [1.1.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.1
 [1.1.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.0

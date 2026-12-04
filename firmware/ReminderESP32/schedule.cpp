@@ -4,6 +4,7 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include "src/images/images.h"
+#include "ui.h"
 
 Rem   g_schedule[MAX_REM];
 int   g_scheduleCount = 0;
@@ -21,6 +22,29 @@ int      g_doorbellMode  = 0;     // 0 = ring + show; 1 = silent (show only); 2 
 int      g_autoHideSecs  = 30;    // auto-hide time for reminders that don't wait for a tap
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+void layout_to_json(JsonArray a) {
+  for (int t = 0; t < 2; t++) {
+    JsonArray th = a.add<JsonArray>();
+    for (int i = 0; i < EL_COUNT; i++) {
+      JsonArray e = th.add<JsonArray>();
+      e.add(g_layout[t][i].x); e.add(g_layout[t][i].y); e.add(g_layout[t][i].size); e.add(g_layout[t][i].show);
+    }
+  }
+}
+
+void layout_from_json(JsonVariant v) {
+  if (!v.is<JsonArray>()) return;
+  for (int t = 0; t < 2; t++) for (int i = 0; i < EL_COUNT; i++) {
+    JsonVariant e = v[t][i];
+    if (!e.is<JsonArray>() || e.size() < 4) continue;
+    UiElem &u = g_layout[t][i];
+    u.x = (int16_t)clampi(e[0] | (int)u.x, 0, LCD_W);
+    u.y = (int16_t)clampi(e[1] | (int)u.y, 0, LCD_H - 8);
+    u.size = (uint8_t)clampi(e[2] | (int)u.size, 14, 104);
+    u.show = (e[3] | 1) ? 1 : 0;
+  }
+}
 
 void rem_from_json(Rem &r, JsonObject o) {
   r.hour = clampi(o["h"] | 0, 0, 23); r.minute = clampi(o["m"] | 0, 0, 59);
@@ -136,6 +160,7 @@ static void loadDefaults() {
   g_ringSecs   = 10;
   g_battDispOff = 10; g_battDeepSleep = 0; g_wifiMode = 0; g_wakeupMode = 0;
   g_theme = 0; g_doorbellMode = 0; g_autoHideSecs = 30;
+  ui_layout_defaults();
   g_scheduleCount = 10;
   setRem(0,  8,  0, "Eat soaked almonds",   "/sounds/almonds.wav",   "almonds",      0xD9A066);
   setRem(1,  8, 30, "Milk with protein",    "",                      "milk",         0x8AB4F8);
@@ -182,6 +207,8 @@ void schedule_load() {
   g_theme         = clampi(doc["theme"]    | 0, 0, 1);
   g_doorbellMode  = clampi(doc["doorbell"] | 0, 0, 2);
   g_autoHideSecs  = clampi(doc["autoSecs"] | 30, 5, 300);
+  ui_layout_defaults();
+  layout_from_json(doc["layout"]);
 
   if (g_scheduleCount == 0) loadDefaults();
   Serial.printf("[cfg] loaded %d reminders, %d power windows, ring=%ds, tapG=%.2f\n",
@@ -212,6 +239,7 @@ bool schedule_save() {
   doc["theme"]    = g_theme;
   doc["doorbell"] = g_doorbellMode;
   doc["autoSecs"] = g_autoHideSecs;
+  layout_to_json(doc["layout"].to<JsonArray>());
 
   File f = LittleFS.open("/config.json", "w");
   if (!f) return false;
