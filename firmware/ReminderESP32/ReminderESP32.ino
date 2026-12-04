@@ -343,6 +343,23 @@ static void noteSupersede() {
   }
 }
 
+// Temperature from the board itself: the IMU's thermometer (else the ESP32's own).
+// There is no room sensor on this board — the reading runs a few degrees warm from
+// the backlight / Wi-Fi / charging, so the web page has a calibration offset.
+static float s_tempC = NAN;                     // smoothed raw board reading (deg C)
+float boardTempRaw() { return s_tempC; }        // for the web page's live readout
+static void updateTemperature() {
+  float c;
+  if (!(haveIMU && imu_temperature(&c))) c = temperatureRead();
+  if (isnan(c)) return;
+  s_tempC = isnan(s_tempC) ? c : s_tempC * 0.8f + c * 0.2f;      // smooth out the jitter
+  float shown = s_tempC + g_tempOffset;
+  char buf[16];
+  if (g_tempUnit) snprintf(buf, sizeof(buf), "%.0f\xC2\xB0" "F", shown * 9.0f / 5.0f + 32.0f);
+  else            snprintf(buf, sizeof(buf), "%.1f\xC2\xB0" "C", shown);
+  ui_update_temp(buf);
+}
+
 #define REMINDER_CHIME "/sounds/chime.wav"
 
 // A reminder with its own sound plays ONLY that sound; one without plays the chime.
@@ -368,6 +385,7 @@ static void startAlert(const Rem &r, AlertKind kind, int dispMin) {
   alertWait = r.wait;
   alertShowSecs = r.showSecs ? r.showSecs : (uint32_t)g_autoHideSecs;
   imu_arm();
+  audio_set_volume(r.vol);                              // each reminder has its own volume
   if (alertSnd != SND_SILENT) playReminderAudio();      // silent reminders only light the screen
   lastChime = millis();
 }
@@ -383,6 +401,7 @@ static void startDoorbell() {
   alertStart = lastChime = millis();
   currentSound = "/sounds/ring.wav";
   imu_arm();
+  audio_set_volume(g_volume);
   if (g_doorbellMode == 0 && haveAudio && !audio_play_file(currentSound)) audio_dingdong();  // mode 1 = silent
   lastChime = millis();
   time_t nowt = time(nullptr);
@@ -677,7 +696,10 @@ void loop() {
 
     // battery gauge, refreshed every ~5 s
     static int battTick = 4;
-    if (++battTick >= 5) { battTick = 0; s_battPct = battery_percent(); ui_update_battery(s_battPct); }
+    if (++battTick >= 5) {
+      battTick = 0; s_battPct = battery_percent(); ui_update_battery(s_battPct);
+      updateTemperature();                         // same ~5 s cadence
+    }
 
     // While plugged in / charging, force full power: keep WiFi on + display on.
     bool plugged = onExternalPower();

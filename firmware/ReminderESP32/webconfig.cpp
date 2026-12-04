@@ -13,6 +13,7 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 
+float boardTempRaw();            // defined in the .ino
 static WebServer server(80);
 static File      uploadFile;
 static volatile bool scheduleDirty = false;
@@ -166,9 +167,21 @@ input[type=file]{font-size:14px;padding:9px}
   <div class=sw><div class=l><b>Doorbell</b><span id=doorh></span></div><button class=tg id=doorOn aria-label="Doorbell on or off"></button></div>
   <div id=doorX>
    <div class=sw style=margin-top:10px><div class=l><b>Doorbell sound</b><span>Turn off to only show the door screen, without any sound.</span></div><button class=tg id=doorSnd aria-label="Doorbell sound"></button></div>
+   <label class=f>Doorbell volume &mdash; <b id=dvolV></b></label>
+   <input type=range id=dvol min=0 max=100 step=1>
    <label class=f>How long the door screen stays on &mdash; seconds</label>
    <input type=number id=ring min=2 max=180 inputmode=numeric>
   </div>
+ </div>
+
+ <div class=sec>Temperature</div>
+ <div class=card>
+  <div class=seg id=tunit><button data-v=0>&deg;C</button><button data-v=1>&deg;F</button></div>
+  <p class=hint id=tnow></p>
+  <label class=f>Correction &mdash; degrees C added to the board sensor&rsquo;s reading</label>
+  <input type=number id=tofs step=0.5 min=-30 max=30 inputmode=decimal>
+  <button class="btn w" style=margin-top:10px onclick=calTemp()>Calibrate from a real thermometer</button>
+  <p class=hint>The board has no room sensor, so this is the board&rsquo;s own temperature, which runs a few degrees warm. Calibrate it once against a thermometer. Move, resize or hide it in the screen designer above.</p>
  </div>
 
  <div class=sec>Reminders</div>
@@ -274,6 +287,8 @@ input[type=file]{font-size:14px;padding:9px}
   <div id=eSoundW><label class=f>Sound</label><select id=eSound></select></div>
   <div><label class=f>Icon</label><select id=eIcon></select></div>
  </div>
+ <div id=eVolW><label class=f>Volume &mdash; <b id=eVolV></b></label><input type=range id=eVol min=0 max=100 step=1>
+  <p class=hint>Around 75 is normal level. Higher boosts the sound, which can distort loud recordings; lower it if a sound crackles.</p></div>
  <div class=acts><button class="btn d" onclick=delRem()>Delete</button><button class=btn onclick=testRem()>Test</button><button class="btn p" onclick=closeSheet()>Done</button></div>
  <p class=hint style=text-align:center>Test shows this reminder on the device right now, exactly as set above &mdash; no need to save first.</p>
 </div>
@@ -313,7 +328,7 @@ function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60
   return `<button class=rem onclick=openRem(${i})><div class=t>${t[0]}<small>${t[1]}</small></div><div class=b><div class=n>${esc(r.name||'Untitled')}</div><div class=chips>${c}</div></div><div class=chev>&rsaquo;</div></button>`}).join('')
   :'<div class=empty>No reminders yet.<br>Tap + to add your first one.</div>'}
 function addRem(){if(S.reminders.length>=24){toast('Limit is 24 reminders');return}
- S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1,secs:30});dirty();renderRems();openRem(S.reminders.length-1)}
+ S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1,secs:30,vol:S.volume});dirty();renderRems();openRem(S.reminders.length-1)}
 function openRem(i){cur=i;let r=S.reminders[i];
  $('eName').value=r.name;$('eTime').value=pad(r.h)+':'+pad(r.m);
  $('eRep').value=REPS.includes(r.rep)?r.rep:-1;$('eCus').value=r.rep||45;
@@ -322,13 +337,14 @@ function openRem(i){cur=i;let r=S.reminders[i];
  $('eSound').innerHTML='<option value="">Default chime</option>'+SOUNDS.map(x=>`<option${x==sn?' selected':''}>${esc(x)}</option>`).join('');
  $('eIcon').innerHTML=`<option value="">No image (big text)</option>`+ICONS.map(x=>`<option${x==r.icon?' selected':''}>${esc(x)}</option>`).join('');
  $('eSecs').value=[10,20,30,60,120,180,300].reduce((a,b)=>Math.abs(b-r.secs)<Math.abs(a-r.secs)?b:a);
+ $('eVol').value=r.vol;
  sheetUI();$('shade').classList.add('on');$('sheet').classList.add('on')}
 function sheetUI(){let r=S.reminders[cur];if(!r)return;
  $('eRepX').style.display=r.rep?'':'none';$('eUntil').style.display=r.until==-2?'none':'';$('eCusW').style.visibility=$('eRep').value==-1?'':'hidden';
  seg($('eSnd'),r.snd);$('eWait').classList.toggle('on',!!r.wait);
  $('eSoundW').style.visibility=r.snd==2?'hidden':'';
  $('eSndH').textContent=['Rings 10 s on, 10 s off until dismissed.','Plays the sound one time, then stays quiet.','No sound at all — the screen just shows the reminder.'][r.snd];
- $('eSecsW').style.display=r.wait?'none':'';
+ $('eSecsW').style.display=r.wait?'none':'';$('eVolW').style.display=r.snd==2?'none':'';$('eVolV').textContent=r.vol+'%';
  $('eWaitH').textContent=r.wait?'Stays on the display until you tap the device.':'Leaves the display by itself — choose how long below.'}
 function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on');cur=-1;renderRems()}
 async function testRem(){let r=S.reminders[cur];if(!r)return;try{await post('/api/test',r);
@@ -344,31 +360,40 @@ $('eUntilM').onchange=ed((r,v)=>r.until=v==1?-2:t2m($('eUntil').value||'23:59'))
 $('eSound').onchange=ed((r,v)=>r.sound=v?'/sounds/'+v:'');
 $('eIcon').onchange=ed((r,v)=>r.icon=v);
 $('eSecs').onchange=ed((r,v)=>r.secs=+v);
+$('eVol').oninput=ed((r,v)=>r.vol=+v);
 segOn($('eSnd'),v=>{let r=S.reminders[cur];if(r){r.snd=v;dirty();sheetUI()}});
 $('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();sheetUI()}};
 
 /* ---- display ---- */
 function setTheme(t){S.theme=t;dirty();renderDisp()}
+/* ---- temperature: board sensor + a correction the user calibrates once ---- */
+let TRAW=null;
+function tempTxt(){if(TRAW==null)return '';let c=TRAW+(S.tempOfs||0);return S.tempUnit?Math.round(c*9/5+32)+'°F':c.toFixed(1)+'°C'}
+function renderTemp(){seg($('tunit'),S.tempUnit||0);if(document.activeElement!=$('tofs'))$('tofs').value=S.tempOfs||0;
+ $('tnow').textContent=TRAW==null?'No reading from the device yet.':'Board sensor reads '+TRAW.toFixed(1)+'°C now · the display shows '+tempTxt()}
+function calTemp(){if(TRAW==null){toast('No reading from the device yet');return}
+ let v=parseFloat(prompt('What is the real room temperature right now, in °C?'));if(isNaN(v))return;
+ S.tempOfs=Math.max(-30,Math.min(30,Math.round((v-TRAW)*10)/10));dirty();renderTemp();renderDev()}
 
 /* ---- screen designer: a live copy of the 240x280 device screen ---- */
 /* each element = [centre x, top y, size px, shown, colour]; screens: home theme 0, home theme 1, alert */
-const CW=0xFFFFFF,CD=0x6E7686;
-const DEF=[[[108,40,48,1,CW],[120,100,16,1,CD],[56,150,14,1,CD],[64,166,104,1,0],[172,190,20,1,CW],[180,220,16,1,CD]],
- [[72,252,20,1,CW],[168,256,14,1,CD],[120,40,14,1,CD],[120,112,104,1,0],[108,56,48,1,CW],[120,222,20,1,CW]],
- [[0,0,14,0,0],[0,0,14,0,0],[120,4,14,1,CD],[120,28,196,1,0],[120,226,20,1,CW],[120,252,16,1,CW]]];
-const ELN=[['Current time','Date','Label','Event image','Event time','Event name'],['','','Top label','Alert image','Alert time','Alert name']];
+const CW=0xFFFFFF,CD=0x6E7686,CA=0x5AC8FA;
+const DEF=[[[108,40,48,1,CW],[120,100,16,1,CD],[56,150,14,1,CD],[64,166,104,1,0],[172,190,20,1,CW],[180,220,16,1,CD],[120,122,16,1,CA]],
+ [[72,252,20,1,CW],[168,256,14,1,CD],[120,40,14,1,CD],[120,112,104,1,0],[108,56,48,1,CW],[120,222,20,1,CW],[40,44,14,1,CA]],
+ [[0,0,14,0,0],[0,0,14,0,0],[120,4,14,1,CD],[120,28,196,1,0],[120,226,20,1,CW],[120,252,16,1,CW],[0,0,14,0,0]]];
+const ELN=[['Current time','Date','Label','Event image','Event time','Event name','Temperature'],['','','Top label','Alert image','Alert time','Alert name']];
 let view=0,sel=0,drag=null,K=1;
 const li=()=>view?2:(S.theme||0),lay=()=>S.layout[li()];
 const hex=c=>'#'+('00000'+(c>>>0).toString(16)).slice(-6);
 function timeEl(e,d,ap){let b=e[2]>=36;return `${d}<i style="font-size:${b?20:14}px;margin-left:${b?6:4}px;bottom:${b?Math.floor(e[2]/5):Math.floor(e[2]/12)}px">${ap}</i>`}
-function renderDev(){let L=lay(),h='';if(view&&sel<2)sel=3;
+function renderDev(){let L=lay(),h='';if(view&&(sel<2||sel>5))sel=3;
  const el=(i,cls,st,inner)=>`<div class="el ${cls}${i==sel?' sel':''}${L[i][3]?'':' off'}" data-i=${i} style="left:${L[i][0]}px;top:${L[i][1]}px;${st}">${inner}</div>`;
  const tx=i=>`font-size:${L[i][2]}px;color:${hex(L[i][4])}`;
  const blk=i=>`;width:${Math.max(48,2*Math.min(L[i][0],240-L[i][0])-8)}px;text-align:center;overflow:hidden;text-overflow:ellipsis`;
  const img=el(3,'ic',`width:${L[3][2]}px;height:${L[3][2]}px;border-radius:${Math.round(L[3][2]/5)}px`,'image');
  if(!view){h+='<div class=fx style="left:0;right:0;top:6px;text-align:center">192.168.1.20</div><div class=fx style="right:10px;top:8px;color:#6e7686">82%</div>';
   h+=el(0,'',tx(0),timeEl(L[0],'8:30','AM'))+el(1,'',tx(1),'Fri, 04 Dec')+el(2,'',tx(2)+';letter-spacing:3px',esc(S.hdr))+img;
-  h+=el(4,'',tx(4),timeEl(L[4],'10:30','AM'))+el(5,'',tx(5)+blk(5),'Breakfast');
+  h+=el(4,'',tx(4),timeEl(L[4],'10:30','AM'))+el(5,'',tx(5)+blk(5),'Breakfast')+el(6,'',tx(6),tempTxt()||'24.5°C');
  }else{h+='<div class=fx style="inset:0;border:2px solid #f2c14e;border-radius:34px"></div>';
   h+=el(2,'',tx(2)+';letter-spacing:4px','REMINDER')+img+el(4,'',`font-size:${L[4][2]}px;color:#f2c14e`,'10:30 AM')+el(5,'',tx(5)+blk(5)+';white-space:normal','Breakfast')}
  $('dev').innerHTML=h;
@@ -380,6 +405,9 @@ function renderDev(){let L=lay(),h='';if(view&&sel<2)sel=3;
  $('elH').textContent=(e[3]?'Shown':'Hidden on the device')+' · position '+e[0]+', '+e[1]+(view&&sel==4?' · uses each reminder’s own colour':'')}
 function fitDev(){let w=$('devw').parentNode.clientWidth-28;if(w<=0)return;K=Math.min(1.3,w/240);$('dev').style.transform='scale('+K+')';$('devw').style.width=240*K+'px';$('devw').style.height=280*K+'px'}
 segOn($('dvw'),v=>{view=v;sel=v?3:0;renderDev()});
+segOn($('tunit'),v=>{S.tempUnit=v;dirty();renderTemp();renderDev()});
+$('tofs').oninput=e=>{let v=parseFloat(e.target.value);if(isNaN(v))return;S.tempOfs=Math.max(-30,Math.min(30,v));dirty();renderTemp();renderDev()};
+$('dvol').oninput=e=>{S.volume=+e.target.value;$('dvolV').textContent=S.volume+'%';dirty()};
 $('elS').oninput=e=>{let v=Math.round(+e.target.value);if(!(v>=8))return;lay()[sel][2]=Math.min(240,v);dirty();renderDev()};
 $('elS').onblur=()=>{$('elS').value=lay()[sel][2]};
 $('elC').oninput=e=>{lay()[sel][4]=parseInt(e.target.value.slice(1),16);dirty();renderDev()};
@@ -391,7 +419,7 @@ $('dev').onpointermove=e=>{if(!drag)return;let L=lay()[sel],nx=Math.round(drag.o
  if(Math.abs(nx-120)<5)nx=120;L[0]=Math.min(240,Math.max(0,nx));L[1]=Math.min(268,Math.max(0,ny));dirty();renderDev()};
 $('dev').onpointerup=$('dev').onpointercancel=()=>{drag=null};
 addEventListener('resize',()=>{fitDev()});
-function renderDisp(){fitDev();renderDev();document.querySelectorAll('.th').forEach(b=>b.classList.toggle('on',b.dataset.t==(S.theme||0)));
+function renderDisp(){fitDev();renderDev();renderTemp();$('dvol').value=S.volume;$('dvolV').textContent=S.volume+'%';document.querySelectorAll('.th').forEach(b=>b.classList.toggle('on',b.dataset.t==(S.theme||0)));
  let d=S.doorbell||0;$('doorOn').classList.toggle('on',d!=2);$('doorSnd').classList.toggle('on',d==0);$('doorX').style.display=d==2?'none':'';
  $('wake').classList.toggle('on',!!S.wakeMode);
  $('doorh').textContent=d==2?'Off — button presses are ignored completely.':'On — the door screen appears when someone presses the button.'}
@@ -458,12 +486,12 @@ async function loadRings(){try{let r=await(await fetch('/api/ringlog')).json(),R
 setInterval(async()=>{if(tab!=4||document.hidden)return;try{let j=await(await fetch('/api/jerk')).json();$('jerk').textContent=j.jerk.toFixed(2)}catch(e){}},500);
 
 /* ---- load / save ---- */
-async function load(){let s=await(await fetch('/api/state')).json();
+async function load(){let s=await(await fetch('/api/state')).json();TRAW=s.tempRaw==undefined?null:+s.tempRaw;
  SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
- S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30})),
+ S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30,vol:r.vol==undefined?90:r.vol})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
   wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30,
-  hdr:s.hdr==undefined?'UP NEXT':s.hdr,
+  hdr:s.hdr==undefined?'UP NEXT':s.hdr,volume:s.volume==undefined?90:s.volume,tempOfs:s.tempOfs||0,tempUnit:s.tempUnit||0,
   layout:DEF.map((d,t)=>d.map((e,i)=>{let v=s.layout&&s.layout[t]&&s.layout[t][i];return Array.isArray(v)&&v.length>=4?[v[0],v[1],v[2],v[3],v.length>4?v[4]:e[4]]:[...e]}))};
  $('ring').value=S.ringSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
  $('tap').value=S.tapG;$('tapv').textContent=(+S.tapG).toFixed(2)+' g';
@@ -511,6 +539,9 @@ static void handleState() {
   doc["autoSecs"] = g_autoHideSecs;
   layout_to_json(doc["layout"].to<JsonArray>());
   doc["hdr"] = g_hdrText;
+  doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
+  float traw = boardTempRaw();
+  if (!isnan(traw)) doc["tempRaw"] = serialized(String(traw, 1));   // live board reading, before the offset
 
   String out; serializeJson(doc, out);
   server.send(200, "application/json", out);
@@ -519,6 +550,9 @@ static void handleState() {
 static void handleSave() {
   JsonDocument doc;
   if (deserializeJson(doc, server.arg("plain"))) { server.send(400, "text/plain", "bad json"); return; }
+  if (!doc["volume"].isNull())   { g_volume = doc["volume"].as<int>(); if (g_volume < 0) g_volume = 0; if (g_volume > 100) g_volume = 100; }
+  if (!doc["tempOfs"].isNull())  { g_tempOffset = doc["tempOfs"].as<float>(); if (g_tempOffset < -30) g_tempOffset = -30; if (g_tempOffset > 30) g_tempOffset = 30; }
+  if (!doc["tempUnit"].isNull()) { g_tempUnit = doc["tempUnit"].as<int>() ? 1 : 0; }
   int n = 0;
   for (JsonObject o : doc["reminders"].as<JsonArray>()) {
     if (n >= MAX_REM) break;

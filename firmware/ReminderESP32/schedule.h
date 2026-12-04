@@ -16,6 +16,7 @@ struct Rem {
   uint8_t  snd;          // AlertSound: 0 = ring until dismissed, 1 = ring once, 2 = silent (display only)
   uint8_t  wait;         // 1 = stay on screen until tapped; 0 = hide by itself after showSecs
   uint16_t showSecs;     // wait=0: seconds the reminder stays on the display (0 = g_autoHideSecs)
+  uint8_t  vol;          // playback volume for this reminder, 0..100 (see audio_set_volume)
 };
 enum AlertSound { SND_LOOP, SND_ONCE, SND_SILENT };
 
@@ -36,6 +37,9 @@ extern int      g_wakeupMode;    // 1 = silent "Awake?" prompt; tap shifts the d
 
 extern int      g_theme;         // home screen: 0 = big clock + small "up next"; 1 = big "up next" + small clock
 extern int      g_doorbellMode;  // 0 = ring + show; 1 = show only (silent); 2 = doorbell off entirely
+extern int      g_volume;        // doorbell / default volume, 0..100
+extern float    g_tempOffset;    // added to the board sensor's reading (deg C) to approximate room temperature
+extern int      g_tempUnit;      // 0 = Celsius, 1 = Fahrenheit
 extern int      g_autoHideSecs;  // reminders with wait=0 leave the screen after this many seconds
 
 // Reminder <-> JSON (shared by /config.json and the web API). Accent is handled by the caller.

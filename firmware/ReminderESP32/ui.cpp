@@ -36,6 +36,7 @@ void ui_fs_init() {
 }
 
 // ---- home widgets ----
+static lv_obj_t *lbl_temp;
 static lv_obj_t *lbl_clock, *lbl_ampm, *lbl_date, *lbl_status, *lbl_missed, *lbl_batt, *lbl_sleep, *divider;
 static lv_obj_t *next_icon, *lbl_next_hdr, *lbl_next_time, *lbl_next_ampm, *lbl_next_name;
 
@@ -70,10 +71,10 @@ static RamImg s_alertImg, s_homeImg;
 //    [1] home, next-first  : big event time + icon, small clock along the bottom
 //    [2] alert             : top label, big image, time, name
 static const UiElem LAYOUT_DEFAULT[LAYOUT_COUNT][EL_COUNT] = {
-  //  clock                      date                       label                      image                 event time                 event name
-  { {108,  40, 48, 1, COL_TEXT}, {120, 100, 16, 1, COL_DIM}, { 56, 150, 14, 1, COL_DIM}, { 64, 166, 104, 1, 0}, {172, 190, 20, 1, COL_TEXT}, {180, 220, 16, 1, COL_DIM} },
-  { { 72, 252, 20, 1, COL_TEXT}, {168, 256, 14, 1, COL_DIM}, {120,  40, 14, 1, COL_DIM}, {120, 112, 104, 1, 0}, {108,  56, 48, 1, COL_TEXT}, {120, 222, 20, 1, COL_TEXT} },
-  { {  0,   0, 14, 0, 0},        {  0,   0, 14, 0, 0},       {120,   4, 14, 1, COL_DIM}, {120,  28, 196, 1, 0}, {120, 226, 20, 1, COL_TEXT}, {120, 252, 16, 1, COL_TEXT} },
+  //  clock                      date                       label                      image                 event time                 event name                  temperature
+  { {108,  40, 48, 1, COL_TEXT}, {120, 100, 16, 1, COL_DIM}, { 56, 150, 14, 1, COL_DIM}, { 64, 166, 104, 1, 0}, {172, 190, 20, 1, COL_TEXT}, {180, 220, 16, 1, COL_DIM},  {120, 122, 16, 1, COL_ACCENT} },
+  { { 72, 252, 20, 1, COL_TEXT}, {168, 256, 14, 1, COL_DIM}, {120,  40, 14, 1, COL_DIM}, {120, 112, 104, 1, 0}, {108,  56, 48, 1, COL_TEXT}, {120, 222, 20, 1, COL_TEXT}, { 40,  44, 14, 1, COL_ACCENT} },
+  { {  0,   0, 14, 0, 0},        {  0,   0, 14, 0, 0},       {120,   4, 14, 1, COL_DIM}, {120,  28, 196, 1, 0}, {120, 226, 20, 1, COL_TEXT}, {120, 252, 16, 1, COL_TEXT}, {  0,   0, 14, 0, 0} },
 };
 UiElem g_layout[LAYOUT_COUNT][EL_COUNT];
 char   g_hdrText[20] = "UP NEXT";
@@ -199,6 +200,7 @@ void ui_apply_layout() {
   lv_obj_add_flag(divider, LV_OBJ_FLAG_HIDDEN);          // fixed hairline doesn't suit a movable layout
   place_time(lbl_clock, lbl_ampm, L[EL_CLOCK]);
   place_label(lbl_date, L[EL_DATE]);
+  place_label(lbl_temp, L[EL_TEMP]);
   lv_label_set_text(lbl_next_hdr, g_hdrText);
   place_label(lbl_next_hdr, L[EL_HDR]);
   set_shown(next_icon, L[EL_ICON].show && s_nextIcon);
@@ -307,6 +309,11 @@ void ui_init() {
   lv_obj_set_style_text_color(lbl_sleep, lv_color_hex(COL_DIM), 0);
   lv_label_set_text(lbl_sleep, "");
   lv_obj_align(lbl_sleep, LV_ALIGN_TOP_LEFT, 6, 4);
+
+  // ---- temperature (board sensor; placed by the layout) ----
+  lbl_temp = lv_label_create(scr);
+  lv_obj_set_style_text_font(lbl_temp, &lv_font_montserrat_16, 0);
+  lv_label_set_text(lbl_temp, "");
 
   // ---- "N missed" indicator (tiny, top-right under the battery) ----
   lbl_missed = lv_label_create(scr);
@@ -439,6 +446,11 @@ void ui_update_next(const void *icon, const char *timestr, const char *name) {
     strncpy(lastName, name, sizeof(lastName) - 1); lastName[sizeof(lastName) - 1] = 0;
     lv_label_set_text(lbl_next_name, name);
   }
+}
+
+void ui_update_temp(const char *text) {
+  set_text(lbl_temp, text);
+  pos_label(lbl_temp, g_layout[s_theme][EL_TEMP]);    // width changed -> keep it centred
 }
 
 void ui_update_status(const char *text) {

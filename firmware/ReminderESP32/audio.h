@@ -3,7 +3,8 @@
 // Chime playback through the onboard ES8311 codec + speaker.
 // Wire.begin(sda,scl) must already have run (I2C auto-detect in the .ino).
 
-bool audio_begin();   // init I2S + ES8311; false if codec/I2S unavailable
+bool audio_begin();
+void audio_set_volume(int pct);   // 0..100 codec volume (about 75 = no boost; above that it amplifies)   // init I2S + ES8311; false if codec/I2S unavailable
 bool audio_ready();
 void audio_chime();     // fallback reminder chime (generated)
 void audio_dingdong();  // fallback doorbell (generated)

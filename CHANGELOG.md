@@ -3,6 +3,18 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] — 2026-12-04
+
+### Added
+- **Temperature on the home screen**, read from the board's own sensor (the
+  QMI8658 IMU's thermometer, falling back to the ESP32's). It is a movable,
+  resizable, hideable element in the screen designer. The Display tab has a
+  °C / °F switch and a correction value, with a "calibrate from a real
+  thermometer" button — the board has no room sensor and runs a few degrees warm.
+- **Volume per reminder** (slider in the reminder editor) and a **doorbell
+  volume** slider. Around 75 is the codec's normal level; the old fixed setting
+  of 90 was a +19 dB boost, which is why loud recordings distorted.
+
 ## [1.4.0] — 2026-12-04
 
 ### Added
@@ -171,6 +183,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.5.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.5.0
 [1.4.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.4.0
 [1.3.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.3.0
 [1.2.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.2.0

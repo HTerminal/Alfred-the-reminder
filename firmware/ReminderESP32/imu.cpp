@@ -66,4 +66,12 @@ bool imu_tapped() {
   return false;
 }
 
+bool imu_temperature(float *celsius) {
+  if (!ready) return false;
+  float t = qmi.getTemperature_C();
+  if (isnan(t) || t < -40.0f || t > 100.0f) return false;
+  *celsius = t;
+  return true;
+}
+
 float imu_peak_jerk() { float j = s_peakJerk; s_peakJerk = 0; return j; }

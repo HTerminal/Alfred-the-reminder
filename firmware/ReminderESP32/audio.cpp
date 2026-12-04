@@ -68,6 +68,17 @@ bool audio_begin() {
 
 bool audio_ready() { return ready; }
 
+// Codec output volume, 0..100. It is a 0.5 dB/step digital gain: ~75 is unity,
+// 90 is about +19 dB and 100 about +32 dB — so loud recordings clip when set high.
+void audio_set_volume(int pct) {
+  static int last = -1;
+  if (!ready) return;
+  if (pct < 0) pct = 0; if (pct > 100) pct = 100;
+  if (pct == last) return;
+  last = pct;
+  es8311_voice_volume_set(es, pct, NULL);
+}
+
 // A struck chime "bell": fundamental + soft harmonics, quick attack, then an
 // exponential decay (rings and fades) — this is what makes it sound like a
 // real doorbell instead of a buzzer. Streamed in small chunks (any length).

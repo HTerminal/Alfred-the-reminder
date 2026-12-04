@@ -20,6 +20,9 @@ int      g_wakeupMode    = 0;     // 1 = wake-up mode (silent "Awake?" prompt, s
 int      g_theme         = 0;     // 0 = clock-first home screen; 1 = next-reminder-first
 int      g_doorbellMode  = 0;     // 0 = ring + show; 1 = silent (show only); 2 = off
 int      g_autoHideSecs  = 30;    // auto-hide time for reminders that don't wait for a tap
+int      g_volume        = CHIME_VOLUME;   // doorbell / default volume
+float    g_tempOffset    = 0.0f;  // calibration: room temperature minus the board sensor's reading
+int      g_tempUnit      = 0;     // 0 = C, 1 = F
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -59,12 +62,13 @@ void rem_from_json(Rem &r, JsonObject o) {
   r.snd  = (uint8_t)clampi(o["snd"] | 0, 0, 2);
   r.wait = (o["wait"] | 1) ? 1 : 0;
   r.showSecs = (uint16_t)clampi(o["secs"] | 0, 0, 300);
+  r.vol = (uint8_t)clampi(o["vol"] | g_volume, 0, 100);
 }
 
 void rem_to_json(const Rem &r, JsonObject o) {
   o["h"] = r.hour; o["m"] = r.minute;
   o["name"] = r.name; o["sound"] = r.sound; o["icon"] = r.icon;
-  o["rep"] = r.repeatMin; o["until"] = r.until; o["snd"] = r.snd; o["wait"] = r.wait; o["secs"] = r.showSecs;
+  o["rep"] = r.repeatMin; o["until"] = r.until; o["snd"] = r.snd; o["wait"] = r.wait; o["secs"] = r.showSecs; o["vol"] = r.vol;
 }
 
 // How long after its start time a repeating reminder keeps repeating (minutes).
@@ -151,7 +155,7 @@ const char *icon_keys() {
 
 static void setRem(int i, uint8_t h, uint8_t m, const char *name, const char *sound, const char *icon, uint32_t accent) {
   g_schedule[i].hour = h; g_schedule[i].minute = m; g_schedule[i].accent = accent;
-  g_schedule[i].repeatMin = 0; g_schedule[i].until = -1; g_schedule[i].snd = SND_LOOP; g_schedule[i].wait = 1; g_schedule[i].showSecs = 0;
+  g_schedule[i].repeatMin = 0; g_schedule[i].until = -1; g_schedule[i].snd = SND_LOOP; g_schedule[i].wait = 1; g_schedule[i].showSecs = 0; g_schedule[i].vol = CHIME_VOLUME;
   strncpy(g_schedule[i].name,  name,  sizeof(g_schedule[i].name)  - 1); g_schedule[i].name[sizeof(g_schedule[i].name) - 1]   = 0;
   strncpy(g_schedule[i].sound, sound, sizeof(g_schedule[i].sound) - 1); g_schedule[i].sound[sizeof(g_schedule[i].sound) - 1] = 0;
   strncpy(g_schedule[i].icon,  icon,  sizeof(g_schedule[i].icon)  - 1); g_schedule[i].icon[sizeof(g_schedule[i].icon) - 1]   = 0;
@@ -162,6 +166,7 @@ static void loadDefaults() {
   g_ringSecs   = 10;
   g_battDispOff = 10; g_battDeepSleep = 0; g_wifiMode = 0; g_wakeupMode = 0;
   g_theme = 0; g_doorbellMode = 0; g_autoHideSecs = 30;
+  g_volume = CHIME_VOLUME; g_tempOffset = 0; g_tempUnit = 0;
   ui_layout_defaults();
   g_scheduleCount = 10;
   setRem(0,  8,  0, "Eat soaked almonds",   "/sounds/almonds.wav",   "almonds",      0xD9A066);
@@ -183,6 +188,10 @@ void schedule_load() {
   DeserializationError err = deserializeJson(doc, f);
   f.close();
   if (err || !doc["reminders"].is<JsonArray>()) { loadDefaults(); return; }
+
+  g_volume     = clampi(doc["volume"] | CHIME_VOLUME, 0, 100);   // before the reminders: it is their default
+  g_tempOffset = doc["tempOfs"] | 0.0f;
+  g_tempUnit   = (doc["tempUnit"] | 0) ? 1 : 0;
 
   g_scheduleCount = 0;
   for (JsonObject o : doc["reminders"].as<JsonArray>()) {
@@ -244,6 +253,7 @@ bool schedule_save() {
   doc["autoSecs"] = g_autoHideSecs;
   layout_to_json(doc["layout"].to<JsonArray>());
   doc["hdr"] = g_hdrText;
+  doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
 
   File f = LittleFS.open("/config.json", "w");
   if (!f) return false;
