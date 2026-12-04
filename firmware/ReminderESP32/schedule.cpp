@@ -24,25 +24,27 @@ int      g_autoHideSecs  = 30;    // auto-hide time for reminders that don't wai
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 void layout_to_json(JsonArray a) {
-  for (int t = 0; t < 2; t++) {
+  for (int t = 0; t < LAYOUT_COUNT; t++) {
     JsonArray th = a.add<JsonArray>();
     for (int i = 0; i < EL_COUNT; i++) {
+      const UiElem &u = g_layout[t][i];
       JsonArray e = th.add<JsonArray>();
-      e.add(g_layout[t][i].x); e.add(g_layout[t][i].y); e.add(g_layout[t][i].size); e.add(g_layout[t][i].show);
+      e.add(u.x); e.add(u.y); e.add(u.size); e.add(u.show); e.add(u.color);
     }
   }
 }
 
 void layout_from_json(JsonVariant v) {
   if (!v.is<JsonArray>()) return;
-  for (int t = 0; t < 2; t++) for (int i = 0; i < EL_COUNT; i++) {
+  for (int t = 0; t < LAYOUT_COUNT; t++) for (int i = 0; i < EL_COUNT; i++) {
     JsonVariant e = v[t][i];
-    if (!e.is<JsonArray>() || e.size() < 4) continue;
+    if (!e.is<JsonArray>() || e.size() < 4) continue;      // older configs: fewer screens / no colour
     UiElem &u = g_layout[t][i];
     u.x = (int16_t)clampi(e[0] | (int)u.x, 0, LCD_W);
     u.y = (int16_t)clampi(e[1] | (int)u.y, 0, LCD_H - 8);
-    u.size = (uint8_t)clampi(e[2] | (int)u.size, 14, 104);
+    u.size = (uint8_t)clampi(e[2] | (int)u.size, 14, 196);
     u.show = (e[3] | 1) ? 1 : 0;
+    if (e.size() >= 5) u.color = (uint32_t)(e[4] | (long)u.color) & 0xFFFFFF;
   }
 }
 
@@ -209,6 +211,7 @@ void schedule_load() {
   g_autoHideSecs  = clampi(doc["autoSecs"] | 30, 5, 300);
   ui_layout_defaults();
   layout_from_json(doc["layout"]);
+  strncpy(g_hdrText, doc["hdr"] | "UP NEXT", sizeof(g_hdrText) - 1); g_hdrText[sizeof(g_hdrText) - 1] = 0;
 
   if (g_scheduleCount == 0) loadDefaults();
   Serial.printf("[cfg] loaded %d reminders, %d power windows, ring=%ds, tapG=%.2f\n",
@@ -240,6 +243,7 @@ bool schedule_save() {
   doc["doorbell"] = g_doorbellMode;
   doc["autoSecs"] = g_autoHideSecs;
   layout_to_json(doc["layout"].to<JsonArray>());
+  doc["hdr"] = g_hdrText;
 
   File f = LittleFS.open("/config.json", "w");
   if (!f) return false;

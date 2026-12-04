@@ -107,6 +107,7 @@ input[type=file]{font-size:14px;padding:9px}
 .elbar{display:flex;align-items:center;gap:10px;margin-top:12px}
 .elbar b{flex:1;font-size:15px}
 .elbar select{width:auto;min-width:104px}
+.elbar input[type=color]{width:48px;flex:none;padding:4px}
 /* fab, save bar, tabs, sheet, toast */
 .fab{position:fixed;right:18px;bottom:calc(var(--tab) + 18px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;border-radius:20px;background:var(--acc);color:#06140c;font-size:30px;line-height:1;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none}
 .fab.on{display:block}
@@ -150,11 +151,13 @@ input[type=file]{font-size:14px;padding:9px}
 
  <div class=sec>Screen designer</div>
  <div class=card>
-  <p class=hint style=margin:0>This is what the device shows for the selected theme. <b>Drag</b> anything to move it. <b>Tap</b> it to change its size or hide it.</p>
+  <div class=seg id=dvw><button data-v=0 class=on>Home screen</button><button data-v=1>Alert screen</button></div>
+  <p class=hint>This is what the device shows. <b>Drag</b> anything to move it. <b>Tap</b> it to change its size or colour, or to hide it.</p>
   <div class=devw id=devw><div class=dev id=dev></div></div>
-  <div class=elbar><b id=elN></b><select id=elS aria-label="Text size"></select><button class=tg id=elV aria-label="Show or hide"></button></div>
+  <div class=elbar><b id=elN></b><input type=color id=elC aria-label=Colour><select id=elS aria-label=Size></select><button class=tg id=elV aria-label="Show or hide"></button></div>
+  <input id=elT maxlength=19 placeholder="Label text" aria-label="Label text" style=margin-top:10px>
   <p class=hint id=elH></p>
-  <button class="btn w" style=margin-top:12px onclick=resetLay()>Reset this theme to default</button>
+  <button class="btn w" style=margin-top:12px onclick=resetLay()>Reset this screen to default</button>
  </div>
 
  <div class=sec>Doorbell</div>
@@ -270,7 +273,8 @@ input[type=file]{font-size:14px;padding:9px}
   <div id=eSoundW><label class=f>Voice / sound</label><select id=eSound></select></div>
   <div><label class=f>Icon</label><select id=eIcon></select></div>
  </div>
- <div class=acts><button class="btn d" onclick=delRem()>Delete</button><button class="btn p" onclick=closeSheet()>Done</button></div>
+ <div class=acts><button class="btn d" onclick=delRem()>Delete</button><button class=btn onclick=testRem()>Test</button><button class="btn p" onclick=closeSheet()>Done</button></div>
+ <p class=hint style=text-align:center>Test shows this reminder on the device right now, exactly as set above &mdash; no need to save first.</p>
 </div>
 <div class=toast id=toast></div>
 
@@ -326,6 +330,8 @@ function sheetUI(){let r=S.reminders[cur];if(!r)return;
  $('eSecsW').style.display=r.wait?'none':'';
  $('eWaitH').textContent=r.wait?'Stays on the display until you tap the device.':'Leaves the display by itself — choose how long below.'}
 function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on');cur=-1;renderRems()}
+async function testRem(){let r=S.reminders[cur];if(!r)return;try{await post('/api/test',r);
+ toast(r.wait?'On the device now — tap it to dismiss':'On the device now for '+(r.secs<60?r.secs+' s':r.secs/60+' min'))}catch(e){toast('Could not reach the device')}}
 function delRem(){if(cur<0||!confirm('Delete this reminder?'))return;S.reminders.splice(cur,1);dirty();closeSheet()}
 function ed(f){return e=>{let r=S.reminders[cur];if(!r)return;f(r,e.target.value);dirty();sheetUI()}}
 $('eName').oninput=ed((r,v)=>r.name=v);
@@ -344,29 +350,42 @@ $('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();s
 function setTheme(t){S.theme=t;dirty();renderDisp()}
 
 /* ---- screen designer: a live copy of the 240x280 device screen ---- */
-const DEF=[[[108,40,48,1],[120,100,16,1],[56,150,14,1],[64,166,104,1],[172,190,20,1],[180,220,16,1]],
- [[72,252,20,1],[168,256,14,1],[120,40,14,1],[120,112,104,1],[108,56,48,1],[120,222,20,1]]];
-const ELN=['Current time','Date','"UP NEXT" label','Event image','Event time','Event name'],SIZES=[14,16,20,24,28,36,48];
-let sel=0,drag=null,K=1;
-const lay=()=>S.layout[S.theme||0];
+/* each element = [centre x, top y, size px, shown, colour]; screens: home theme 0, home theme 1, alert */
+const CW=0xFFFFFF,CD=0x6E7686;
+const DEF=[[[108,40,48,1,CW],[120,100,16,1,CD],[56,150,14,1,CD],[64,166,104,1,0],[172,190,20,1,CW],[180,220,16,1,CD]],
+ [[72,252,20,1,CW],[168,256,14,1,CD],[120,40,14,1,CD],[120,112,104,1,0],[108,56,48,1,CW],[120,222,20,1,CW]],
+ [[0,0,14,0,0],[0,0,14,0,0],[120,4,14,1,CD],[120,28,196,1,0],[120,226,20,1,CW],[120,252,16,1,CW]]];
+const ELN=[['Current time','Date','Label','Event image','Event time','Event name'],['','','Top label','Alert image','Alert time','Alert name']];
+const SIZES=[14,16,20,24,28,36,48],ISZ=[[48,64,80,104,128,160],[96,128,160,196]];
+let view=0,sel=0,drag=null,K=1;
+const li=()=>view?2:(S.theme||0),lay=()=>S.layout[li()];
+const hex=c=>'#'+('00000'+(c>>>0).toString(16)).slice(-6);
 function timeEl(e,d,ap){let b=e[2]>=36;return `${d}<i style="font-size:${b?20:14}px;margin-left:${b?6:4}px;bottom:${b?Math.floor(e[2]/5):Math.floor(e[2]/12)}px">${ap}</i>`}
-function renderDev(){let L=lay(),t=S.theme||0,h='<div class=fx style="left:0;right:0;top:6px;text-align:center">192.168.1.20</div><div class=fx style="right:10px;top:8px;color:#6e7686">82%</div>';
+function renderDev(){let L=lay(),h='';if(view&&sel<2)sel=3;
  const el=(i,cls,st,inner)=>`<div class="el ${cls}${i==sel?' sel':''}${L[i][3]?'':' off'}" data-i=${i} style="left:${L[i][0]}px;top:${L[i][1]}px;${st}">${inner}</div>`;
- h+=el(0,'',`font-size:${L[0][2]}px`,timeEl(L[0],'8:30','AM'));
- h+=el(1,'',`font-size:${L[1][2]}px;color:#6e7686`,'Fri, 04 Dec');
- h+=el(2,'',`font-size:${L[2][2]}px;color:#6e7686;letter-spacing:3px`,'UP NEXT');
- h+=el(3,'ic','','image');
- h+=el(4,'',`font-size:${L[4][2]}px`,timeEl(L[4],'10:30','AM'));
- let w=Math.max(48,2*Math.min(L[5][0],240-L[5][0])-8);
- h+=el(5,'',`font-size:${L[5][2]}px;width:${w}px;text-align:center;overflow:hidden;text-overflow:ellipsis;color:${t?'#fff':'#6e7686'}`,'Breakfast');
+ const tx=i=>`font-size:${L[i][2]}px;color:${hex(L[i][4])}`;
+ const blk=i=>`;width:${Math.max(48,2*Math.min(L[i][0],240-L[i][0])-8)}px;text-align:center;overflow:hidden;text-overflow:ellipsis`;
+ const img=el(3,'ic',`width:${L[3][2]}px;height:${L[3][2]}px;border-radius:${Math.round(L[3][2]/5)}px`,'image');
+ if(!view){h+='<div class=fx style="left:0;right:0;top:6px;text-align:center">192.168.1.20</div><div class=fx style="right:10px;top:8px;color:#6e7686">82%</div>';
+  h+=el(0,'',tx(0),timeEl(L[0],'8:30','AM'))+el(1,'',tx(1),'Fri, 04 Dec')+el(2,'',tx(2)+';letter-spacing:3px',esc(S.hdr))+img;
+  h+=el(4,'',tx(4),timeEl(L[4],'10:30','AM'))+el(5,'',tx(5)+blk(5),'Breakfast');
+ }else{h+='<div class=fx style="inset:0;border:2px solid #f2c14e;border-radius:34px"></div>';
+  h+=el(2,'',tx(2)+';letter-spacing:4px','REMINDER')+img+el(4,'',`font-size:${L[4][2]}px;color:#f2c14e`,'10:30 AM')+el(5,'',tx(5)+blk(5)+';white-space:normal','Breakfast')}
  $('dev').innerHTML=h;
- $('elN').textContent=ELN[sel];$('elS').style.display=sel==3?'none':'';$('elS').value=L[sel][2];$('elV').classList.toggle('on',!!L[sel][3]);
- $('elH').textContent=(L[sel][3]?'Shown':'Hidden on the device')+' · position '+L[sel][0]+', '+L[sel][1]}
+ let e=L[sel],isImg=sel==3,opts=isImg?ISZ[view]:SIZES;if(!opts.includes(e[2]))opts=[...opts,e[2]].sort((a,b)=>a-b);
+ $('elN').textContent=ELN[view][sel];
+ $('elS').innerHTML=opts.map(x=>`<option value=${x}>${isImg?x+' px':'Size '+x}</option>`).join('');$('elS').value=e[2];
+ $('elC').style.display=isImg||(view&&sel==4)?'none':'';$('elC').value=hex(e[4]);
+ $('elT').style.display=!view&&sel==2?'':'none';if(document.activeElement!=$('elT'))$('elT').value=S.hdr;
+ $('elV').classList.toggle('on',!!e[3]);
+ $('elH').textContent=(e[3]?'Shown':'Hidden on the device')+' · position '+e[0]+', '+e[1]+(view&&sel==4?' · uses each reminder’s own colour':'')}
 function fitDev(){let w=$('devw').parentNode.clientWidth-28;if(w<=0)return;K=Math.min(1.3,w/240);$('dev').style.transform='scale('+K+')';$('devw').style.width=240*K+'px';$('devw').style.height=280*K+'px'}
-$('elS').innerHTML=SIZES.map(x=>`<option value=${x}>Size ${x}</option>`).join('');
+segOn($('dvw'),v=>{view=v;sel=v?3:0;renderDev()});
 $('elS').onchange=e=>{lay()[sel][2]=+e.target.value;dirty();renderDev()};
+$('elC').oninput=e=>{lay()[sel][4]=parseInt(e.target.value.slice(1),16);dirty();renderDev()};
+$('elT').oninput=e=>{S.hdr=e.target.value;dirty();renderDev()};
 $('elV').onclick=()=>{let L=lay()[sel];L[3]=L[3]?0:1;dirty();renderDev()};
-function resetLay(){if(!confirm('Put this theme back to its default layout?'))return;S.layout[S.theme||0]=JSON.parse(JSON.stringify(DEF[S.theme||0]));dirty();renderDev()}
+function resetLay(){if(!confirm('Put this screen back to its default layout?'))return;S.layout[li()]=JSON.parse(JSON.stringify(DEF[li()]));if(!view)S.hdr='UP NEXT';dirty();renderDev()}
 $('dev').onpointerdown=e=>{let x=e.target.closest('.el');if(!x)return;sel=+x.dataset.i;let L=lay()[sel];drag={x:e.clientX,y:e.clientY,ox:L[0],oy:L[1]};try{$('dev').setPointerCapture(e.pointerId)}catch(_){}renderDev();e.preventDefault()};
 $('dev').onpointermove=e=>{if(!drag)return;let L=lay()[sel],nx=Math.round(drag.ox+(e.clientX-drag.x)/K),ny=Math.round(drag.oy+(e.clientY-drag.y)/K);
  if(Math.abs(nx-120)<5)nx=120;L[0]=Math.min(240,Math.max(0,nx));L[1]=Math.min(268,Math.max(0,ny));dirty();renderDev()};
@@ -433,7 +452,8 @@ async function load(){let s=await(await fetch('/api/state')).json();
  S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
   wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30,
-  layout:Array.isArray(s.layout)&&s.layout.length==2&&s.layout.every(t=>Array.isArray(t)&&t.length==6)?s.layout:JSON.parse(JSON.stringify(DEF))};
+  hdr:s.hdr==undefined?'UP NEXT':s.hdr,
+  layout:DEF.map((d,t)=>d.map((e,i)=>{let v=s.layout&&s.layout[t]&&s.layout[t][i];return Array.isArray(v)&&v.length>=4?[v[0],v[1],v[2],v[3],v.length>4?v[4]:e[4]]:[...e]}))};
  $('ring').value=S.ringSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
  $('tap').value=S.tapG;$('tapv').textContent=(+S.tapG).toFixed(2)+' g';
  renderRems();renderDisp();renderWins();renderMedia()}
@@ -479,6 +499,7 @@ static void handleState() {
   doc["doorbell"] = g_doorbellMode;
   doc["autoSecs"] = g_autoHideSecs;
   layout_to_json(doc["layout"].to<JsonArray>());
+  doc["hdr"] = g_hdrText;
 
   String out; serializeJson(doc, out);
   server.send(200, "application/json", out);
@@ -517,6 +538,7 @@ static void handleSave() {
   if (!doc["doorbell"].isNull()) { g_doorbellMode = doc["doorbell"].as<int>(); if (g_doorbellMode < 0 || g_doorbellMode > 2) g_doorbellMode = 0; }
   if (!doc["autoSecs"].isNull()) { g_autoHideSecs = doc["autoSecs"].as<int>(); if (g_autoHideSecs < 5) g_autoHideSecs = 5; if (g_autoHideSecs > 300) g_autoHideSecs = 300; }
   layout_from_json(doc["layout"]);
+  if (doc["hdr"].is<const char *>()) { strncpy(g_hdrText, doc["hdr"] | "", sizeof(g_hdrText) - 1); g_hdrText[sizeof(g_hdrText) - 1] = 0; }
 
   schedule_save();
   scheduleDirty = true;
@@ -529,7 +551,22 @@ static void handleJerk() {
   server.send(200, "application/json", buf);
 }
 
-static void handleTest()  { testPending  = true; server.send(200, "text/plain", "ok"); }
+// "Test": with a reminder in the body (the editor's Test button) that exact reminder is
+// shown on the device, saved or not; with no body it's the generic sample alert.
+static Rem  testRem;
+static bool testHasRem = false;
+static void handleTest() {
+  testHasRem = false;
+  JsonDocument doc;
+  if (server.hasArg("plain") && !deserializeJson(doc, server.arg("plain")) && doc["name"].is<const char *>()) {
+    rem_from_json(testRem, doc.as<JsonObject>());
+    testRem.accent = icon_accent(testRem.icon);
+    testHasRem = true;
+  }
+  testPending = true;
+  server.send(200, "text/plain", "ok");
+}
+const Rem *webconfig_test_rem() { return testHasRem ? &testRem : nullptr; }
 static void handleSleep()  { sleepPending  = true; server.send(200, "text/plain", "ok"); }
 static void handleReboot() { rebootPending = true; server.send(200, "text/plain", "ok"); }
 static void handleWifiReset() { wifiResetPending = true; server.send(200, "text/plain", "ok"); }

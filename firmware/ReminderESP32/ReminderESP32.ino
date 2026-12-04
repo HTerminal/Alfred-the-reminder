@@ -654,8 +654,12 @@ void loop() {
       if (WiFi.status() != WL_CONNECTED) WiFi.begin();
       bootGrace = millis() + (uint32_t)BOOT_GRACE_SECONDS * 1000UL;   // keep web reachable a bit longer
     }
-    if (webconfig_test_pending() && g_scheduleCount > 0)
-      startAlert(g_schedule[0], KIND_DEMO, effReminderMin(0));   // web "Test alert" -> sample alert
+    if (webconfig_test_pending()) {
+      const Rem *tr = webconfig_test_rem();          // the editor's "Test" -> that exact reminder
+      if (tr) startAlert(*tr, KIND_TEST, tr->hour * 60 + tr->minute);
+      else if (g_scheduleCount > 0)
+        startAlert(g_schedule[0], KIND_DEMO, effReminderMin(0));   // Device tab "Test alert" -> sample alert
+    }
     if (webconfig_sleep_pending())                 // web "Deep sleep now" -> lowest-power deep sleep, 20s
       enterTrueDeepSleep(20);                       // wakes in 20s on USB; powers OFF on battery
     if (webconfig_reboot_pending()) {              // web "Reboot"

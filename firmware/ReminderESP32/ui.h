@@ -6,17 +6,20 @@ void ui_init();
 
 void ui_set_theme(int theme);   // 0 = big clock + small "up next"; 1 = big "up next" + small clock
 
-// Home-screen layout, per theme. Every element can be moved, resized and hidden
-// from the web page's screen designer; the defaults give the two built-in looks.
+// Screen layouts. Every element can be moved, resized, recoloured and hidden from
+// the web page's screen designer; the defaults give the built-in looks.
+//   g_layout[0] = home, "clock first" theme      g_layout[1] = home, "next event first" theme
+//   g_layout[2] = the full-screen alert (uses EL_HDR = top label, EL_ICON, EL_ETIME, EL_ENAME)
 //   x = horizontal CENTRE of the element (0..240), y = its top edge (0..280)
-//   size = text height in px (14/16/20/24/28/36/48); ignored for the icon
+//   size = text height in px (14/16/20/24/28/36/48), or the image's width in px
+//   color = 0xRRGGBB text colour (unused for images; alert time uses the reminder's accent)
 enum { EL_CLOCK, EL_DATE, EL_HDR, EL_ICON, EL_ETIME, EL_ENAME, EL_COUNT };
-struct UiElem { int16_t x, y; uint8_t size, show; };
-extern UiElem g_layout[2][EL_COUNT];
-void ui_layout_defaults();      // reset both themes to the built-in layouts
+enum { LAYOUT_HOME0, LAYOUT_HOME1, LAYOUT_ALERT, LAYOUT_COUNT };
+struct UiElem { int16_t x, y; uint8_t size, show; uint32_t color; };
+extern UiElem g_layout[LAYOUT_COUNT][EL_COUNT];
+extern char   g_hdrText[20];    // the home screen's small label above the next event ("UP NEXT")
+void ui_layout_defaults();      // reset every screen to its built-in layout
 void ui_apply_layout();         // re-place everything from g_layout (current theme)
-
-void ui_fs_init();   // register the LittleFS driver with LVGL (drive 'L')
 
 // Home screen updaters. `icon` may be a built-in lv_img_dsc_t* OR a path string
 // like "L:/images/x.bin" (lv_img_set_src accepts either).

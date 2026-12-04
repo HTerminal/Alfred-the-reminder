@@ -7,7 +7,7 @@
 // Printed in the serial boot banner — handy when debugging a flashed unit
 // ("which build is actually on this board?"). Watch it at 115200 baud.
 // Bumping this is what cuts a new release: CI builds and publishes v<FW_VERSION>.
-#define FW_VERSION      "1.2.0"
+#define FW_VERSION      "1.3.0"
 
 // ---------- Wi-Fi : set up once from your phone (no hardcoded password) ---
 //  There is NO Wi-Fi name or password stored in this firmware, so nothing
@@ -61,7 +61,9 @@
 #define LCD_ROW_OFFSET  20       // if you see a thin band / shifted pixels, tweak this
 
 // Alert kinds (defined here so the .ino's auto-generated prototypes see it).
-enum AlertKind { KIND_REMINDER, KIND_DEMO, KIND_DOORBELL };
+// KIND_TEST = a reminder fired from the web page's "Test" button: behaves exactly like
+// the real thing (its own sound / wait settings) but never counts as "missed".
+enum AlertKind { KIND_REMINDER, KIND_DEMO, KIND_DOORBELL, KIND_TEST };
 
 // Power/display modes for the web-configurable daily "sleep schedule".
 //   PWR_ON          - screen on, everything running (default)

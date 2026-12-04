@@ -50,9 +50,11 @@ static int        flash_ticks;
 // off the same flash. The buffer is allocated ONCE at boot (clean heap) and
 // reused every alert — a per-alert malloc of ~76KB fails once WiFi/web/audio
 // have fragmented the heap, which silently fell back to the (blank) file path.
-static uint8_t     *s_alertBuf = nullptr;
-static size_t       s_alertCap = 0;
-static lv_img_dsc_t s_alertDsc;
+//
+// The home-screen icon gets the same treatment (its own small buffer): LVGL can
+// only zoom an image that is fully in RAM, and the designer lets it be resized.
+struct RamImg { uint8_t *buf; size_t cap; lv_img_dsc_t dsc; };
+static RamImg s_alertImg, s_homeImg;
 
 #define COL_BG     0x000000      // pure black
 #define COL_TEXT   0xFFFFFF
@@ -60,18 +62,21 @@ static lv_img_dsc_t s_alertDsc;
 #define COL_LINE   0x18181C      // hairline
 #define COL_ACCENT 0x5AC8FA      // soft blue accent for the clock's AM/PM
 
-// ---- home-screen layout ----
-//  Two themes, each a table of 6 movable elements (see UiElem in ui.h). The
-//  defaults reproduce the two built-in looks; the web "screen designer" lets the
-//  user drag every element, resize the text and hide things, per theme.
-//    theme 0 = clock-first : big clock on top, small "UP NEXT" row underneath
-//    theme 1 = next-first  : big event time + icon, small clock along the bottom
-static const UiElem LAYOUT_DEFAULT[2][EL_COUNT] = {
-  //  clock            date              "UP NEXT"        icon              event time        event name
-  { {108,  40, 48, 1}, {120, 100, 16, 1}, { 56, 150, 14, 1}, { 64, 166, 104, 1}, {172, 190, 20, 1}, {180, 220, 16, 1} },
-  { { 72, 252, 20, 1}, {168, 256, 14, 1}, {120,  40, 14, 1}, {120, 112, 104, 1}, {108,  56, 48, 1}, {120, 222, 20, 1} },
+// ---- screen layouts ----
+//  Tables of movable elements (see UiElem in ui.h). The defaults reproduce the
+//  built-in looks; the web "screen designer" lets the user drag every element,
+//  resize text and images, recolour and hide things.
+//    [0] home, clock-first : big clock on top, small "UP NEXT" row underneath
+//    [1] home, next-first  : big event time + icon, small clock along the bottom
+//    [2] alert             : top label, big image, time, name
+static const UiElem LAYOUT_DEFAULT[LAYOUT_COUNT][EL_COUNT] = {
+  //  clock                      date                       label                      image                 event time                 event name
+  { {108,  40, 48, 1, COL_TEXT}, {120, 100, 16, 1, COL_DIM}, { 56, 150, 14, 1, COL_DIM}, { 64, 166, 104, 1, 0}, {172, 190, 20, 1, COL_TEXT}, {180, 220, 16, 1, COL_DIM} },
+  { { 72, 252, 20, 1, COL_TEXT}, {168, 256, 14, 1, COL_DIM}, {120,  40, 14, 1, COL_DIM}, {120, 112, 104, 1, 0}, {108,  56, 48, 1, COL_TEXT}, {120, 222, 20, 1, COL_TEXT} },
+  { {  0,   0, 14, 0, 0},        {  0,   0, 14, 0, 0},       {120,   4, 14, 1, COL_DIM}, {120,  28, 196, 1, 0}, {120, 226, 20, 1, COL_TEXT}, {120, 252, 16, 1, COL_TEXT} },
 };
-UiElem g_layout[2][EL_COUNT];
+UiElem g_layout[LAYOUT_COUNT][EL_COUNT];
+char   g_hdrText[20] = "UP NEXT";
 static int  s_theme    = 0;
 static bool s_nextIcon = true;      // the "up next" reminder has an icon to show
 
@@ -101,6 +106,7 @@ static void place_time(lv_obj_t *digits, lv_obj_t *ampm, const UiElem &e) {
   bool big = e.size >= 36;
   set_shown(digits, e.show); set_shown(ampm, e.show);
   lv_obj_set_style_text_font(digits, font_px(e.size), 0);
+  lv_obj_set_style_text_color(digits, lv_color_hex(e.color), 0);
   lv_obj_set_style_text_font(ampm, font_px(big ? 20 : 14), 0);
   lv_obj_align(digits, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y);
   lv_obj_align_to(ampm, digits, LV_ALIGN_OUT_RIGHT_BOTTOM, big ? 6 : 4, big ? -(e.size / 5) : -(e.size / 12));
@@ -109,6 +115,33 @@ static void place_time(lv_obj_t *digits, lv_obj_t *ampm, const UiElem &e) {
 static void place_label(lv_obj_t *l, const UiElem &e) {
   set_shown(l, e.show);
   lv_obj_set_style_text_font(l, font_px(e.size), 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(e.color), 0);
+  lv_obj_align(l, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y);
+}
+
+// An image drawn e.size px wide (zoomed from its native size), centred on e.x with
+// its visible top edge at e.y. The object box stays `native` px, so shift it to suit.
+static void place_img(lv_obj_t *img, const UiElem &e, int native) {
+  int sz = e.size < 24 ? native : e.size;
+  lv_img_set_zoom(img, (uint16_t)(sz * 256 / native));
+  lv_obj_align(img, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y + (sz - native) / 2);
+}
+
+// A wrapped, centred text block: as wide as fits symmetrically around e.x, at most
+// `maxLines` lines (and never past the bottom of the panel), then "...".
+static void place_block(lv_obj_t *l, const UiElem &e, int maxLines) {
+  int half = e.x < LCD_W - e.x ? e.x : LCD_W - e.x;
+  int w = 2 * half - 8; if (w < 48) w = 48;
+  const lv_font_t *f = font_px(e.size);
+  int lh = lv_font_get_line_height(f);
+  int room = (LCD_H - e.y) / lh;
+  if (maxLines > room) maxLines = room < 1 ? 1 : room;
+  set_shown(l, e.show);
+  lv_obj_set_style_text_font(l, f, 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(e.color), 0);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  lv_obj_set_size(l, w, maxLines * lh);
   lv_obj_align(l, LV_ALIGN_TOP_MID, e.x - LCD_W / 2, e.y);
 }
 
@@ -117,28 +150,13 @@ void ui_apply_layout() {
   lv_obj_add_flag(divider, LV_OBJ_FLAG_HIDDEN);          // fixed hairline doesn't suit a movable layout
   place_time(lbl_clock, lbl_ampm, L[EL_CLOCK]);
   place_label(lbl_date, L[EL_DATE]);
+  lv_label_set_text(lbl_next_hdr, g_hdrText);
   place_label(lbl_next_hdr, L[EL_HDR]);
   set_shown(next_icon, L[EL_ICON].show && s_nextIcon);
-  lv_obj_align(next_icon, LV_ALIGN_TOP_MID, L[EL_ICON].x - LCD_W / 2, L[EL_ICON].y);
+  place_img(next_icon, L[EL_ICON], 104);
   place_time(lbl_next_time, lbl_next_ampm, L[EL_ETIME]);
-
-  // event name: centred on its x, as wide as fits symmetrically on the panel
-  const UiElem &n = L[EL_ENAME];
-  int half = n.x < LCD_W - n.x ? n.x : LCD_W - n.x;
-  int w = 2 * half - 8; if (w < 48) w = 48;
-  const lv_font_t *f = font_px(n.size);
-  set_shown(lbl_next_name, n.show);
-  lv_obj_set_style_text_font(lbl_next_name, f, 0);
-  lv_obj_set_style_text_align(lbl_next_name, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_style_text_color(lbl_next_name, lv_color_hex(s_theme == 1 ? COL_TEXT : COL_DIM), 0);
-  // keep long names from running down over whatever sits below: up to 3 lines
-  // (1 line in the next-first theme, where the clock is right underneath), then "..."
-  lv_label_set_long_mode(lbl_next_name, LV_LABEL_LONG_DOT);
-  int lines = s_theme == 1 ? 1 : 3;
-  int room  = (LCD_H - n.y) / lv_font_get_line_height(f);
-  if (lines > room) lines = room < 1 ? 1 : room;
-  lv_obj_set_size(lbl_next_name, w, lines * lv_font_get_line_height(f));
-  lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, n.x - LCD_W / 2, n.y);
+  // long names: up to 3 lines (1 in the next-first theme, where the clock sits right below)
+  place_block(lbl_next_name, L[EL_ENAME], s_theme == 1 ? 1 : 3);
 }
 
 void ui_set_theme(int theme) {
@@ -300,10 +318,12 @@ void ui_init() {
   lv_timer_pause(flash_timer);
 
   // Pre-allocate the alert-image buffer now, while the heap is still clean.
-  s_alertCap = 196 * 196 * 2 + 8;               // largest 196px RGB565 hero + header
-  s_alertBuf = (uint8_t *)malloc(s_alertCap);
-  Serial.printf("[ui] alert img buffer: %s (%u bytes, free heap %u)\n",
-                s_alertBuf ? "OK" : "FAILED", (unsigned)s_alertCap, (unsigned)ESP.getFreeHeap());
+  s_alertImg.cap = 196 * 196 * 2 + 8;           // largest 196px RGB565 hero + header
+  s_alertImg.buf = (uint8_t *)malloc(s_alertImg.cap);
+  s_homeImg.cap  = 104 * 104 * 2 + 8;           // 104px home icon
+  s_homeImg.buf  = (uint8_t *)malloc(s_homeImg.cap);
+  Serial.printf("[ui] img buffers: alert %s, home %s (free heap %u)\n",
+                s_alertImg.buf ? "OK" : "FAILED", s_homeImg.buf ? "OK" : "FAILED", (unsigned)ESP.getFreeHeap());
 }
 
 // ---------------------------------------------------------------------
@@ -314,9 +334,48 @@ void ui_update_clock(const char *hhmm, const char *ampm, const char *date) {
   place_time(lbl_clock, lbl_ampm, g_layout[s_theme][EL_CLOCK]);   // digit width changed -> re-hang AM/PM
 }
 
+// If `icon` is an "L:/..." file path, read the whole .bin into the given RAM buffer
+// and return an in-memory descriptor (the same code path the built-in icons use).
+// Falls back to the original pointer on any error.
+static const void *img_to_ram(RamImg &r, const void *icon) {
+  if (!icon || lv_img_src_get_type(icon) != LV_IMG_SRC_FILE) return icon;   // built-in dsc -> use as-is
+  const char *p = (const char *)icon;
+  if (!r.buf) { Serial.println("[ui] no img buffer -> file fallback"); return icon; }
+  File f = LittleFS.open(p + 2, "r");                // skip the "L:" prefix
+  if (!f) { Serial.printf("[ui] img open FAIL %s\n", p + 2); return icon; }
+  size_t sz = f.size();
+  if (sz < 5 || sz > r.cap) { Serial.printf("[ui] img bad size %u\n", (unsigned)sz); f.close(); return icon; }
+  size_t rd = f.read(r.buf, sz);                     // read straight into the pre-allocated buffer
+  f.close();
+  if (rd != sz) { Serial.printf("[ui] img short read %u/%u\n", (unsigned)rd, (unsigned)sz); return icon; }
+  uint32_t h = r.buf[0] | (r.buf[1] << 8) | (r.buf[2] << 16) | ((uint32_t)r.buf[3] << 24);
+  memset(&r.dsc, 0, sizeof(r.dsc));
+  r.dsc.header.cf = h & 0x1F;
+  r.dsc.header.w  = (h >> 10) & 0x7FF;
+  r.dsc.header.h  = (h >> 21) & 0x7FF;
+  r.dsc.data      = r.buf + 4;
+  r.dsc.data_size = sz - 4;
+  return &r.dsc;
+}
+
 void ui_update_next(const void *icon, const char *timestr, const char *name) {
+  // Called every second: only touch the image when the reminder's icon actually changes
+  // (a file icon is read into RAM once, so it can be zoomed and never re-read from flash).
+  static const void *lastDsc = nullptr;
+  static char lastPath[80] = "";
   s_nextIcon = icon != nullptr;                       // text-only reminders have no icon
-  if (s_nextIcon) lv_img_set_src(next_icon, icon);
+  if (s_nextIcon) {
+    if (lv_img_src_get_type(icon) == LV_IMG_SRC_FILE) {
+      if (strcmp((const char *)icon, lastPath) != 0) {
+        strncpy(lastPath, (const char *)icon, sizeof(lastPath) - 1); lastPath[sizeof(lastPath) - 1] = 0;
+        lastDsc = nullptr;
+        lv_img_set_src(next_icon, img_to_ram(s_homeImg, icon));
+      }
+    } else if (icon != lastDsc) {
+      lastDsc = icon; lastPath[0] = 0;
+      lv_img_set_src(next_icon, icon);
+    }
+  }
   set_shown(next_icon, s_nextIcon && g_layout[s_theme][EL_ICON].show);
   // "10:30 AM" -> digits "10:30" + small "AM", the same way the main clock is drawn
   char t[16]; strncpy(t, timestr, sizeof(t) - 1); t[sizeof(t) - 1] = 0;
@@ -534,33 +593,6 @@ void ui_icon_wiggle(bool on) {
   }
 }
 
-// If `icon` is an "L:/..." file path, read the whole .bin into RAM and return an
-// in-memory descriptor (the same code path the built-in icons use). Falls back to
-// the original pointer on any error. The previous buffer is freed each call.
-static const void *alert_icon_ram(const void *icon) {
-  const char *p = (const char *)icon;
-  bool isFile = (p && p[0] == 'L' && p[1] == ':');
-  if (!isFile) return icon;                          // built-in dsc -> use as-is
-  if (!s_alertBuf) { Serial.println("[ui] no alert buffer -> file fallback"); return icon; }
-  File f = LittleFS.open(p + 2, "r");                // skip the "L:" prefix
-  if (!f) { Serial.printf("[ui] alert img open FAIL %s\n", p + 2); return icon; }
-  size_t sz = f.size();
-  if (sz < 5 || sz > s_alertCap) { Serial.printf("[ui] alert img bad size %u\n", (unsigned)sz); f.close(); return icon; }
-  size_t rd = f.read(s_alertBuf, sz);                // read straight into the pre-allocated buffer
-  f.close();
-  if (rd != sz) { Serial.printf("[ui] alert img short read %u/%u\n", (unsigned)rd, (unsigned)sz); return icon; }
-  uint32_t h = s_alertBuf[0] | (s_alertBuf[1] << 8) | (s_alertBuf[2] << 16) | ((uint32_t)s_alertBuf[3] << 24);
-  memset(&s_alertDsc, 0, sizeof(s_alertDsc));
-  s_alertDsc.header.cf = h & 0x1F;
-  s_alertDsc.header.w  = (h >> 10) & 0x7FF;
-  s_alertDsc.header.h  = (h >> 21) & 0x7FF;
-  s_alertDsc.data      = s_alertBuf + 4;
-  s_alertDsc.data_size = sz - 4;
-  Serial.printf("[ui] alert img %s  cf=%u %ux%u data=%u\n", p + 2,
-                s_alertDsc.header.cf, s_alertDsc.header.w, s_alertDsc.header.h, (unsigned)(sz - 4));
-  return &s_alertDsc;
-}
-
 // ---------------------------------------------------------------------
 void ui_show_alert(const void *icon, const char *pill,
                    const char *timestr, const char *name, uint32_t accent) {
@@ -569,18 +601,25 @@ void ui_show_alert(const void *icon, const char *pill,
 
   if (icon) {
     // ---- with image: big icon on top, smaller text below ----
-    icon = alert_icon_ram(icon);                     // load file images into RAM first
-    lv_obj_clear_flag(alert_icon, LV_OBJ_FLAG_HIDDEN);
+    //      (positions, sizes and visibility come from the designer's alert layout)
+    const UiElem *A = g_layout[LAYOUT_ALERT];
+    icon = img_to_ram(s_alertImg, icon);             // load file images into RAM first
     lv_img_set_src(alert_icon, icon);
-    lv_obj_align(alert_icon, LV_ALIGN_TOP_MID, 0, 28);
-    lv_obj_set_style_text_font(alert_time, &lv_font_montserrat_20, 0);
-    lv_obj_align(alert_time, LV_ALIGN_TOP_MID, 0, 226);
-    lv_obj_set_style_text_font(alert_name, &lv_font_montserrat_16, 0);
-    lv_obj_set_width(alert_name, 228);
-    lv_obj_align(alert_name, LV_ALIGN_TOP_MID, 0, 252);
+    set_shown(alert_icon, A[EL_ICON].show);
+    place_img(alert_icon, A[EL_ICON], 196);
+    place_label(alert_pill, A[EL_HDR]);
+    place_label(alert_time, A[EL_ETIME]);            // colour is overridden with the accent below
+    place_block(alert_name, A[EL_ENAME], 3);
   } else {
     // ---- no image: fill the freed space with large, easy-to-read text ----
     lv_obj_add_flag(alert_icon, LV_OBJ_FLAG_HIDDEN);
+    set_shown(alert_pill, true); set_shown(alert_time, true); set_shown(alert_name, true);
+    lv_obj_set_style_text_font(alert_pill, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(alert_pill, lv_color_hex(COL_DIM), 0);
+    lv_obj_align(alert_pill, LV_ALIGN_TOP_MID, 0, 4);
+    lv_obj_set_style_text_color(alert_name, lv_color_hex(COL_TEXT), 0);
+    lv_label_set_long_mode(alert_name, LV_LABEL_LONG_WRAP);
+    lv_obj_set_height(alert_name, LV_SIZE_CONTENT);
     lv_obj_set_style_text_font(alert_time, &lv_font_montserrat_28, 0);
     lv_obj_align(alert_time, LV_ALIGN_TOP_MID, 0, 52);
     lv_obj_set_style_text_font(alert_name, &lv_font_montserrat_28, 0);

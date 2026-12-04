@@ -3,6 +3,23 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-04
+
+### Added
+- **Test button per reminder.** The reminder editor's **Test** shows that exact
+  reminder on the device straight away — with its own sound, alert style and
+  wait / display-time settings — without saving first.
+- **Resizable images.** The event image on the home screen (48–160 px) and the
+  alert image (96–196 px) can be resized in the screen designer.
+- **Alert screen designer.** The designer has a *Home screen / Alert screen*
+  switch: move, resize or hide the alert's top label, image, time and name.
+- **Text colours.** Every text element has a colour picker.
+- **Editable label.** The home screen's "UP NEXT" text can be changed.
+
+### Changed
+- Uploaded home-screen icons are now loaded into RAM once (needed for resizing)
+  instead of being re-read from flash.
+
 ## [1.2.0] — 2026-12-04
 
 ### Added
@@ -133,6 +150,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.3.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.3.0
 [1.2.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.2.0
 [1.1.2]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.2
 [1.1.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.1
