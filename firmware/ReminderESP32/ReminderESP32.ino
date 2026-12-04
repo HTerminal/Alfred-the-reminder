@@ -76,6 +76,7 @@ static int       missedCount    = 0;      // reminders superseded before being t
 static const char *currentSound = nullptr; // WAV to play for the active alert
 static uint8_t   alertSnd       = SND_LOOP; // active reminder: ring until dismissed / ring once / silent
 static bool      alertWait      = true;     // active reminder: stay until tapped (false = hides by itself)
+static uint32_t  alertShowSecs  = 30;       // active reminder: how long it stays on the display when not waiting
 
 // ------------------------- hardware state ----------------------------
 static bool          haveRTC   = false;
@@ -366,6 +367,7 @@ static void startAlert(const Rem &r, AlertKind kind, int dispMin) {
   currentSound = r.sound[0] ? r.sound : nullptr;
   alertSnd  = (kind == KIND_DEMO) ? SND_ONCE : r.snd;   // the web "Test alert" always makes a sound
   alertWait = r.wait;
+  alertShowSecs = r.showSecs ? r.showSecs : (uint32_t)g_autoHideSecs;
   imu_arm();
   if (alertSnd != SND_SILENT) playReminderAudio();      // silent reminders only light the screen
   lastChime = millis();
@@ -421,7 +423,7 @@ static void serviceAlert() {
   // KIND_REMINDER
   if (dismiss) { audio_stop(); ui_hide_alert(); return; }
   // "don't wait for a tap": leave the screen by itself once the sound has finished
-  if (!alertWait && !audio_busy() && now - alertStart >= (uint32_t)g_autoHideSecs * 1000UL) {
+  if (!alertWait && !audio_busy() && now - alertStart >= alertShowSecs * 1000UL) {
     ui_hide_alert(); return;
   }
   if (alertSnd != SND_LOOP) return;        // ring-once / silent: nothing to repeat, just stay on screen

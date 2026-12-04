@@ -14,7 +14,8 @@ struct Rem {
   uint16_t repeatMin;    // 0 = once a day; else repeat every N minutes from hour:minute ...
   int16_t  until;        // ... up to this minute-of-day (-1 = end of the day, 23:59; -2 = forever, round the clock)
   uint8_t  snd;          // AlertSound: 0 = ring until dismissed, 1 = ring once, 2 = silent (display only)
-  uint8_t  wait;         // 1 = stay on screen until tapped; 0 = hide by itself after g_autoHideSecs
+  uint8_t  wait;         // 1 = stay on screen until tapped; 0 = hide by itself after showSecs
+  uint16_t showSecs;     // wait=0: seconds the reminder stays on the display (0 = g_autoHideSecs)
 };
 enum AlertSound { SND_LOOP, SND_ONCE, SND_SILENT };
 

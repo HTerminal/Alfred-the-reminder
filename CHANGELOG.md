@@ -3,6 +3,18 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] — 2026-12-04
+
+### Added
+- **Per-reminder display time.** With *Wait for my tap* off, each reminder has
+  its own *Show on the display for* setting (10 s to 5 min).
+
+### Changed
+- **Next event first theme:** the event time is now as big as the main clock
+  (48 px digits with a small AM/PM), above the icon and name.
+- **Doorbell on/off is now a plain switch** on the Display tab, with a second
+  switch for its sound, instead of a three-way selector.
+
 ## [1.1.1] — 2026-12-04
 
 ### Added
@@ -104,6 +116,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.1.2]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.2
 [1.1.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.1
 [1.1.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.1.0
 [1.0.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.0.1

@@ -156,10 +156,10 @@ It sets `LV_COLOR_DEPTH 16`, `LV_COLOR_16_SWAP 0`, and enables Montserrat fonts 
 The page is laid out like a phone app, with five tabs along the bottom. Changes are kept in the page until you press **Save**.
 
 - **Reminders** — a card per reminder; tap one to edit it, **+** to add. Each has a time, name, sound and icon, plus:
-  - **Repeat** — once a day, or every 15/30 min, 1/2/3/4/6 hours or a custom number of minutes, until a time you choose.
+  - **Repeat** — once a day, or every 15/30 min, 1/2/3/4/6 hours or a custom number of minutes, until a time you choose — or **Forever** (day & night).
   - **Alert** — *Keep ringing* (10 s on / 10 s off until dismissed), *Ring once*, or *Silent* (screen only).
-  - **Wait for my tap** — stay on screen until you tap the device, or hide by itself after the auto‑hide time.
-- **Display** — home screen theme (*Clock first* or *Next event first*), doorbell mode (*Ring + show* / *Silent* / *Off*) and ring duration, Wake‑up mode, auto‑hide time.
+  - **Wait for my tap** — stay on screen until you tap the device, or leave the display by itself after a time you pick (10 s – 5 min).
+- **Display** — home screen theme (*Clock first* or *Next event first*), doorbell on/off switch, doorbell sound switch and how long the door screen stays on, Wake‑up mode.
 - **Power** — sleep schedule windows (**On / Display‑off / Deep‑sleep**; uncovered hours stay On), low‑battery thresholds, Wi‑Fi mode.
 - **Media** — upload WAVs and PNG/JPG icons straight from the browser (images are converted to the display format in‑browser). Delete with the × buttons.
 - **Device** — tap sensitivity (with a live “tap force” readout), *Test alert*, *Deep sleep test*, *Reboot*, *Reset Wi‑Fi* (reopens the phone setup portal), and the log of the last 100 doorbell rings.

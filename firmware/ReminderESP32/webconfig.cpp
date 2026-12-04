@@ -137,17 +137,17 @@ input[type=file]{font-size:14px;padding:9px}
 
  <div class=sec>Doorbell</div>
  <div class=card>
-  <div class=seg id=door><button data-v=0>Ring + show</button><button data-v=1>Silent<br>show only</button><button data-v=2>Off</button></div>
-  <p class=hint id=doorh></p>
-  <label class=f>How long the doorbell stays on &mdash; seconds</label>
-  <input type=number id=ring min=2 max=180 inputmode=numeric>
+  <div class=sw><div class=l><b>Doorbell</b><span id=doorh></span></div><button class=tg id=doorOn aria-label="Doorbell on or off"></button></div>
+  <div id=doorX>
+   <div class=sw style=margin-top:10px><div class=l><b>Doorbell sound</b><span>Turn off to only show the door screen, without any sound.</span></div><button class=tg id=doorSnd aria-label="Doorbell sound"></button></div>
+   <label class=f>How long the door screen stays on &mdash; seconds</label>
+   <input type=number id=ring min=2 max=180 inputmode=numeric>
+  </div>
  </div>
 
  <div class=sec>Reminders</div>
  <div class=card>
   <div class=sw><div class=l><b>Wake-up mode</b><span>Shows &ldquo;Awake?&rdquo; until you tap; the day&rsquo;s reminders then shift to start from your wake time.</span></div><button class=tg id=wake></button></div>
-  <label class=f>Auto-hide time &mdash; seconds <small>(for reminders set to hide by themselves)</small></label>
-  <input type=number id=autos min=5 max=300 inputmode=numeric>
  </div>
 </section>
 
@@ -241,6 +241,9 @@ input[type=file]{font-size:14px;padding:9px}
  <div class=seg id=eSnd><button data-v=0>Keep ringing</button><button data-v=1>Ring once</button><button data-v=2>Silent</button></div>
  <p class=hint id=eSndH></p>
  <div class=sw style=margin-top:12px><div class=l><b>Wait for my tap</b><span id=eWaitH></span></div><button class=tg id=eWait></button></div>
+ <div id=eSecsW><label class=f>Show on the display for</label><select id=eSecs>
+  <option value=10>10 seconds</option><option value=20>20 seconds</option><option value=30>30 seconds</option><option value=60>1 minute</option>
+  <option value=120>2 minutes</option><option value=180>3 minutes</option><option value=300>5 minutes</option></select></div>
  <div class=two>
   <div id=eSoundW><label class=f>Voice / sound</label><select id=eSound></select></div>
   <div><label class=f>Icon</label><select id=eIcon></select></div>
@@ -279,11 +282,11 @@ function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60
  $('rems').innerHTML=ix.length?ix.map(i=>{let r=R[i],t=t12(r.h*60+r.m),c='';
   c+=`<span class="chip${r.rep?' a':''}">${repTxt(r.rep)}${!r.rep?'':r.until==-2?', forever':' until '+t12(r.until<0?1439:r.until).join(' ')}</span>`;
   c+=`<span class=chip>${['Keeps ringing','Rings once','Silent'][r.snd]}</span>`;
-  if(!r.wait)c+='<span class=chip>Hides by itself</span>';
+  if(!r.wait)c+=`<span class=chip>On screen ${r.secs<60?r.secs+' s':r.secs/60+' min'}</span>`;
   return `<button class=rem onclick=openRem(${i})><div class=t>${t[0]}<small>${t[1]}</small></div><div class=b><div class=n>${esc(r.name||'Untitled')}</div><div class=chips>${c}</div></div><div class=chev>&rsaquo;</div></button>`}).join('')
   :'<div class=empty>No reminders yet.<br>Tap + to add your first one.</div>'}
 function addRem(){if(S.reminders.length>=24){toast('Limit is 24 reminders');return}
- S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1});dirty();renderRems();openRem(S.reminders.length-1)}
+ S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1,secs:30});dirty();renderRems();openRem(S.reminders.length-1)}
 function openRem(i){cur=i;let r=S.reminders[i];
  $('eName').value=r.name;$('eTime').value=pad(r.h)+':'+pad(r.m);
  $('eRep').value=REPS.includes(r.rep)?r.rep:-1;$('eCus').value=r.rep||45;
@@ -291,13 +294,15 @@ function openRem(i){cur=i;let r=S.reminders[i];
  let sn=(r.sound||'').replace('/sounds/','');
  $('eSound').innerHTML='<option value="">Chime only</option>'+SOUNDS.map(x=>`<option${x==sn?' selected':''}>${esc(x)}</option>`).join('');
  $('eIcon').innerHTML=`<option value="">No image (big text)</option>`+ICONS.map(x=>`<option${x==r.icon?' selected':''}>${esc(x)}</option>`).join('');
+ $('eSecs').value=[10,20,30,60,120,180,300].reduce((a,b)=>Math.abs(b-r.secs)<Math.abs(a-r.secs)?b:a);
  sheetUI();$('shade').classList.add('on');$('sheet').classList.add('on')}
 function sheetUI(){let r=S.reminders[cur];if(!r)return;
  $('eRepX').style.display=r.rep?'':'none';$('eUntil').style.display=r.until==-2?'none':'';$('eCusW').style.visibility=$('eRep').value==-1?'':'hidden';
  seg($('eSnd'),r.snd);$('eWait').classList.toggle('on',!!r.wait);
  $('eSoundW').style.visibility=r.snd==2?'hidden':'';
  $('eSndH').textContent=['Rings 10 s on, 10 s off until dismissed.','Plays the chime and sound one time, then stays quiet.','No sound at all — the screen just shows the reminder.'][r.snd];
- $('eWaitH').textContent=r.wait?'Stays on screen until you tap the device.':'Leaves the screen by itself after '+(S.autoSecs||30)+' s.'}
+ $('eSecsW').style.display=r.wait?'none':'';
+ $('eWaitH').textContent=r.wait?'Stays on the display until you tap the device.':'Leaves the display by itself — choose how long below.'}
 function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on');cur=-1;renderRems()}
 function delRem(){if(cur<0||!confirm('Delete this reminder?'))return;S.reminders.splice(cur,1);dirty();closeSheet()}
 function ed(f){return e=>{let r=S.reminders[cur];if(!r)return;f(r,e.target.value);dirty();sheetUI()}}
@@ -309,18 +314,21 @@ $('eUntil').onchange=ed((r,v)=>{if(v)r.until=t2m(v)});
 $('eUntilM').onchange=ed((r,v)=>r.until=v==1?-2:t2m($('eUntil').value||'23:59'));
 $('eSound').onchange=ed((r,v)=>r.sound=v?'/sounds/'+v:'');
 $('eIcon').onchange=ed((r,v)=>r.icon=v);
+$('eSecs').onchange=ed((r,v)=>r.secs=+v);
 segOn($('eSnd'),v=>{let r=S.reminders[cur];if(r){r.snd=v;dirty();sheetUI()}});
 $('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();sheetUI()}};
 
 /* ---- display ---- */
 function setTheme(t){S.theme=t;dirty();renderDisp()}
 function renderDisp(){document.querySelectorAll('.th').forEach(b=>b.classList.toggle('on',b.dataset.t==(S.theme||0)));
- seg($('door'),S.doorbell||0);$('wake').classList.toggle('on',!!S.wakeMode);
- $('doorh').textContent=['Plays the ding-dong and shows the door screen.','Shows the door screen without any sound.','Doorbell presses are ignored completely — no sound, no screen.'][S.doorbell||0]}
-segOn($('door'),v=>{S.doorbell=v;dirty();renderDisp()});
+ let d=S.doorbell||0;$('doorOn').classList.toggle('on',d!=2);$('doorSnd').classList.toggle('on',d==0);$('doorX').style.display=d==2?'none':'';
+ $('wake').classList.toggle('on',!!S.wakeMode);
+ $('doorh').textContent=d==2?'Off — button presses are ignored completely.':'On — the door screen appears when someone presses the button.'}
+$('doorOn').onclick=()=>{S.doorbell=S.doorbell==2?0:2;dirty();renderDisp()};
+$('doorSnd').onclick=()=>{S.doorbell=S.doorbell==0?1:0;dirty();renderDisp()};
 $('wake').onclick=()=>{S.wakeMode=S.wakeMode?0:1;dirty();renderDisp()};
 function num(id,key){$(id).oninput=e=>{S[key]=+e.target.value;dirty()}}
-num('ring','ringSecs');num('autos','autoSecs');num('boff','battOff');num('bdeep','battDeep');
+num('ring','ringSecs');num('boff','battOff');num('bdeep','battDeep');
 $('wifi').onchange=e=>{S.wifiMode=+e.target.value;dirty()};
 $('tap').oninput=e=>{S.tapG=+e.target.value;$('tapv').textContent=S.tapG.toFixed(2)+' g';dirty()};
 
@@ -370,10 +378,10 @@ setInterval(async()=>{if(tab!=4||document.hidden)return;try{let j=await(await fe
 /* ---- load / save ---- */
 async function load(){let s=await(await fetch('/api/state')).json();
  SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
- S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait})),
+ S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
   wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30};
- $('ring').value=S.ringSecs;$('autos').value=S.autoSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
+ $('ring').value=S.ringSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
  $('tap').value=S.tapG;$('tapv').textContent=(+S.tapG).toFixed(2)+' g';
  renderRems();renderDisp();renderWins();renderMedia()}
 async function saveAll(){try{let r=await post('/api/save',S);if(!r.ok)throw 0;$('save').classList.remove('on');toast('Saved to the device')}catch(e){toast('Could not save — is the device reachable?')}}

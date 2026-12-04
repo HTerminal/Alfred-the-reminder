@@ -32,12 +32,13 @@ void rem_from_json(Rem &r, JsonObject o) {
   r.until = (u == -2) ? -2 : (u < 0 || u > 1439) ? -1 : (int16_t)u;   // -2 = forever, -1 = end of day
   r.snd  = (uint8_t)clampi(o["snd"] | 0, 0, 2);
   r.wait = (o["wait"] | 1) ? 1 : 0;
+  r.showSecs = (uint16_t)clampi(o["secs"] | 0, 0, 300);
 }
 
 void rem_to_json(const Rem &r, JsonObject o) {
   o["h"] = r.hour; o["m"] = r.minute;
   o["name"] = r.name; o["sound"] = r.sound; o["icon"] = r.icon;
-  o["rep"] = r.repeatMin; o["until"] = r.until; o["snd"] = r.snd; o["wait"] = r.wait;
+  o["rep"] = r.repeatMin; o["until"] = r.until; o["snd"] = r.snd; o["wait"] = r.wait; o["secs"] = r.showSecs;
 }
 
 // How long after its start time a repeating reminder keeps repeating (minutes).
@@ -124,7 +125,7 @@ const char *icon_keys() {
 
 static void setRem(int i, uint8_t h, uint8_t m, const char *name, const char *sound, const char *icon, uint32_t accent) {
   g_schedule[i].hour = h; g_schedule[i].minute = m; g_schedule[i].accent = accent;
-  g_schedule[i].repeatMin = 0; g_schedule[i].until = -1; g_schedule[i].snd = SND_LOOP; g_schedule[i].wait = 1;
+  g_schedule[i].repeatMin = 0; g_schedule[i].until = -1; g_schedule[i].snd = SND_LOOP; g_schedule[i].wait = 1; g_schedule[i].showSecs = 0;
   strncpy(g_schedule[i].name,  name,  sizeof(g_schedule[i].name)  - 1); g_schedule[i].name[sizeof(g_schedule[i].name) - 1]   = 0;
   strncpy(g_schedule[i].sound, sound, sizeof(g_schedule[i].sound) - 1); g_schedule[i].sound[sizeof(g_schedule[i].sound) - 1] = 0;
   strncpy(g_schedule[i].icon,  icon,  sizeof(g_schedule[i].icon)  - 1); g_schedule[i].icon[sizeof(g_schedule[i].icon) - 1]   = 0;

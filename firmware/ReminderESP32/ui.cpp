@@ -37,7 +37,7 @@ void ui_fs_init() {
 
 // ---- home widgets ----
 static lv_obj_t *lbl_clock, *lbl_ampm, *lbl_date, *lbl_status, *lbl_missed, *lbl_batt, *lbl_sleep, *divider;
-static lv_obj_t *next_icon, *lbl_next_hdr, *lbl_next_time, *lbl_next_name;
+static lv_obj_t *next_icon, *lbl_next_hdr, *lbl_next_time, *lbl_next_ampm, *lbl_next_name;
 
 // ---- alert widgets ----
 static lv_obj_t *alert_layer, *alert_pill, *alert_icon, *alert_time, *alert_name;
@@ -82,6 +82,13 @@ static void layout_clock() {
   }
 }
 
+// next-first theme: centre the big event time with its small AM/PM tucked to the right
+static void layout_next_time() {
+  bool ap = lv_label_get_text(lbl_next_ampm)[0] != 0;
+  lv_obj_align(lbl_next_time, LV_ALIGN_TOP_MID, ap ? -12 : 0, s_nextIcon ? 56 : 72);
+  lv_obj_align_to(lbl_next_ampm, lbl_next_time, LV_ALIGN_OUT_RIGHT_BOTTOM, 6, -9);
+}
+
 static void layout_home() {
   if (s_theme == 0) {
     lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_48, 0);
@@ -93,6 +100,7 @@ static void layout_home() {
     lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(lbl_next_time, lv_color_hex(COL_TEXT), 0);
     lv_obj_align(lbl_next_time, LV_ALIGN_TOP_LEFT, 128, 190);
+    lv_obj_add_flag(lbl_next_ampm, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(lbl_next_name, lv_color_hex(COL_DIM), 0);
     lv_obj_set_style_text_align(lbl_next_name, LV_TEXT_ALIGN_LEFT, 0);
@@ -104,25 +112,25 @@ static void layout_home() {
     lv_obj_set_style_text_font(lbl_ampm,  &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_font(lbl_date,  &lv_font_montserrat_14, 0);
     lv_obj_add_flag(divider, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_align(lbl_next_hdr, LV_ALIGN_TOP_MID, 0, 44);
-    lv_obj_align(next_icon, LV_ALIGN_TOP_MID, 0, 60);
-    lv_obj_set_style_text_color(lbl_next_time, lv_color_hex(COL_ACCENT), 0);
+    // The event time is the hero here: same 48px digits + small AM/PM as the big clock.
+    lv_obj_align(lbl_next_hdr, LV_ALIGN_TOP_MID, 0, 40);
+    lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(lbl_next_time, lv_color_hex(COL_TEXT), 0);
+    lv_obj_clear_flag(lbl_next_ampm, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_text_color(lbl_next_name, lv_color_hex(COL_TEXT), 0);
     lv_obj_set_style_text_align(lbl_next_name, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(lbl_next_name, LV_LABEL_LONG_DOT);    // clip long names with "..."
-    if (s_nextIcon) {                         // icon, then time + name under it
-      lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_28, 0);
-      lv_obj_align(lbl_next_time, LV_ALIGN_TOP_MID, 0, 166);
+    if (s_nextIcon) {                         // big time, then the icon, then the name
+      lv_obj_align(next_icon, LV_ALIGN_TOP_MID, 0, 112);
       lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_20, 0);
-      lv_obj_set_size(lbl_next_name, 224, 48);
-      lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, 0, 200);
+      lv_obj_set_size(lbl_next_name, 224, 24);
+      lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, 0, 222);
     } else {                                  // text-only reminder: use the icon's space for big text
-      lv_obj_set_style_text_font(lbl_next_time, &lv_font_montserrat_48, 0);
-      lv_obj_align(lbl_next_time, LV_ALIGN_TOP_MID, 0, 72);
       lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_28, 0);
       lv_obj_set_size(lbl_next_name, 224, 104);
       lv_obj_align(lbl_next_name, LV_ALIGN_TOP_MID, 0, 136);
     }
+    layout_next_time();
   }
   layout_clock();
 }
@@ -201,6 +209,12 @@ void ui_init() {
   lv_obj_set_style_text_color(lbl_next_time, lv_color_hex(COL_TEXT), 0);
   lv_label_set_text(lbl_next_time, "--:--");
   lv_obj_align(lbl_next_time, LV_ALIGN_TOP_LEFT, 128, 190);
+
+  lbl_next_ampm = lv_label_create(scr);        // AM/PM beside the big event time (next-first theme only)
+  lv_obj_set_style_text_font(lbl_next_ampm, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_color(lbl_next_ampm, lv_color_hex(COL_ACCENT), 0);
+  lv_label_set_text(lbl_next_ampm, "");
+  lv_obj_add_flag(lbl_next_ampm, LV_OBJ_FLAG_HIDDEN);
 
   lbl_next_name = lv_label_create(scr);
   lv_obj_set_style_text_font(lbl_next_name, &lv_font_montserrat_16, 0);
@@ -299,7 +313,16 @@ void ui_update_next(const void *icon, const char *timestr, const char *name) {
   else      { lv_obj_add_flag(next_icon, LV_OBJ_FLAG_HIDDEN); }   // text-only reminder
   bool has = icon != nullptr;
   if (has != s_nextIcon) { s_nextIcon = has; if (s_theme == 1) layout_home(); }
-  lv_label_set_text(lbl_next_time, timestr);
+  if (s_theme == 1) {                // "10:30 AM" -> big "10:30" + small "AM", like the main clock
+    char t[16]; strncpy(t, timestr, sizeof(t) - 1); t[sizeof(t) - 1] = 0;
+    char *sp = strchr(t, ' ');
+    if (sp) *sp = 0;
+    lv_label_set_text(lbl_next_time, t);
+    lv_label_set_text(lbl_next_ampm, sp ? sp + 1 : "");
+    layout_next_time();
+  } else {
+    lv_label_set_text(lbl_next_time, timestr);
+  }
   lv_label_set_text(lbl_next_name, name);
 }
 
