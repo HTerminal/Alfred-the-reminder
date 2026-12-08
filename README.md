@@ -1,12 +1,13 @@
-# ReminderESP32 🍽️⏰
+# Alfred — the reminder 🍽️⏰
 
 A **set‑and‑forget daily reminder appliance** on the **[Waveshare ESP32‑C6‑LCD‑1.69](https://www.waveshare.com/esp32-c6-lcd-1.69.htm)**
 (240×280 IPS). It shows a clock and your next reminder, and at each scheduled time it
 throws up a **full‑screen food image + label**, plays a **chime then a voice prompt**,
 and rings until you **tap it** to dismiss (no touchscreen — it uses the onboard motion
-sensor). Everything is configured from a **built‑in web page** — reminders, sounds,
-icons, a day/night **sleep schedule**, and a **wake‑up mode**. It even doubles as a
-**wireless doorbell** display over ESP‑NOW.
+sensor). Everything is configured from a **built‑in web page that works like a phone
+app** — reminders, sounds, icons, a drag‑and‑drop **screen designer**, a day/night
+**sleep schedule**, and a **wake‑up mode**. It doubles as a **wireless doorbell**
+display over ESP‑NOW, and can switch **WiZ smart bulbs** when a reminder fires.
 
 The clock **sets itself from the internet** (NTP) and is backed by an onboard **RTC**,
 so it never drifts and survives power cuts — and keeps working with **no Wi‑Fi at all**.
@@ -17,15 +18,19 @@ so it never drifts and survives power cuts — and keeps working with **no Wi‑
 
 ## ✨ Features
 
-- **Daily reminders** — full‑screen image + name, chime + optional spoken WAV, rings until you tap to dismiss.
+- **Reminders, once or repeating** — full‑screen image + name with a sound. Once a day, or every N minutes until a set time or forever.
+- **Your choice of alert** — keep ringing, ring once, or silent; wait for a tap or leave the screen by itself; its own volume per reminder.
 - **No touchscreen needed** — tap anywhere on the device; the **QMI8658 IMU** detects the tap (adjustable sensitivity).
-- **Built‑in web config** — edit the schedule, upload sounds & icons, set everything from your phone/laptop. Nothing to reflash.
+- **App‑style web page** — bottom tabs, cards and a Save bar; made for a phone, fine on a laptop. Nothing to reflash.
+- **Screen designer** — a live copy of the device screen: drag the clock, date, image, event and temperature anywhere, set any size and colour, or hide them. Two home themes plus the alert screen.
+- **Any audio file** — upload MP3/WAV/M4A/OGG; the browser converts it to the device's format.
+- **Temperature on screen** — from the board's sensor, with a one‑tap calibration.
 - **Self‑setting clock** — NTP over Wi‑Fi + onboard **PCF85063 RTC** backup. Boots and runs from the RTC even with no Wi‑Fi.
 - **Wireless doorbell** — a separate battery button broadcasts a “ring” over **ESP‑NOW**; the display shows a wiggling bell + a doorbell sound.
 - **Sleep schedule** — per‑time‑of‑day windows: **On / Display‑off / Deep‑sleep** to save battery.
 - **Wake‑up mode** — a silent “Awake?” screen; tap it and the whole day’s reminders shift to line up from your wake time (gaps preserved).
 - **Battery aware** — on‑screen battery gauge, low‑battery auto power‑saving, and a **USB = always full power** rule.
-- **Smart bulbs** — reminders can switch **WiZ** bulbs on or off over the local network and switch them back after a delay.
+- **Smart bulbs** — reminders can switch **Philips WiZ** bulbs on or off, in a chosen colour and brightness, and switch them back after a delay. Local network only, no cloud. See [Smart bulbs (WiZ)](#-smart-bulbs-wiz).
 - **Ring log** — last 100 doorbell rings with date & time, viewable on the web page.
 - **Boot summary** — a 3‑second recap of your plan on power‑up.
 
@@ -35,9 +40,11 @@ so it never drifts and survives power cuts — and keeps working with **no Wi‑
 |---|---|---|---|---|
 | ![](docs/img/home.png) | ![](docs/img/alert.png) | ![](docs/img/doorbell.png) | ![](docs/img/awake.png) | ![](docs/img/sleeping.png) |
 
-**Web config page** (mobile + laptop friendly):
+**Web page** (laid out like a phone app):
 
-<img src="docs/img/config.png" width="420">
+| Reminders | Reminder editor | Screen designer | Automation |
+|---|---|---|---|
+| <img src="docs/img/web-reminders.jpg" width="200"> | <img src="docs/img/web-editor.jpg" width="200"> | <img src="docs/img/web-designer.jpg" width="200"> | <img src="docs/img/web-automation.jpg" width="200"> |
 
 ---
 
@@ -128,7 +135,7 @@ esp32:esp32:esp32c6:PartitionScheme=custom,CDCOnBoot=cdc,FlashSize=16M
 ### lv_conf.h
 
 `setup.bat` copies the bundled `firmware/lv_conf.h` into your Arduino `libraries/` folder.
-It sets `LV_COLOR_DEPTH 16`, `LV_COLOR_16_SWAP 0`, and enables Montserrat fonts 14/16/20/28/48.
+It sets `LV_COLOR_DEPTH 16`, `LV_COLOR_16_SWAP 0`, and enables Montserrat fonts 14/16/20/24/28/36/48, and turns on `LV_COLOR_SCREEN_TRANSP` (needed for free‑size text).
 
 ---
 
@@ -154,16 +161,18 @@ It sets `LV_COLOR_DEPTH 16`, `LV_COLOR_16_SWAP 0`, and enables Montserrat fonts 
 
 ### The web page
 
-The page is laid out like a phone app, with five tabs along the bottom. Changes are kept in the page until you press **Save**.
+The page is laid out like a phone app, with six tabs along the bottom. Changes are kept in the page until you press **Save**.
 
 - **Reminders** — a card per reminder; tap one to edit it, **+** to add. **Test** in the editor shows that reminder on the device immediately. Each has a time, name, sound and icon, plus:
   - **Repeat** — once a day, or every 15/30 min, 1/2/3/4/6 hours or a custom number of minutes, until a time you choose — or **Forever** (day & night).
   - **Alert** — *Keep ringing* (10 s on / 10 s off until dismissed), *Ring once*, or *Silent* (screen only).
   - **Wait for my tap** — stay on screen until you tap the device, or leave the display by itself after a time you pick (10 s – 5 min).
-- **Display** — home screen theme (*Clock first* or *Next event first*), a **screen designer** for the home and alert screens (a live copy of the device screen: drag any element to move it, tap it to resize, recolour or hide it; images can be resized too), doorbell on/off switch, doorbell sound switch and how long the door screen stays on, Wake‑up mode.
+  - **Volume** — per reminder. Around 75 is normal level; higher boosts the sound and can distort loud recordings.
+  - **Smart bulbs** — turn chosen bulbs on or off with the reminder (see below).
+- **Display** — home screen theme (*Clock first* or *Next event first*), a **screen designer** for the home and alert screens (a live copy of the device screen: drag any element to move it, tap it to resize, recolour or hide it; images can be resized too), doorbell on/off switch, doorbell sound switch, doorbell volume and how long the door screen stays on, temperature unit and calibration, Wake‑up mode. Text can be any pixel size, not only the built‑in font sizes.
 - **Power** — sleep schedule windows (**On / Display‑off / Deep‑sleep**; uncovered hours stay On), low‑battery thresholds, Wi‑Fi mode.
-- **Media** — upload WAVs and PNG/JPG icons straight from the browser (images are converted to the display format in‑browser). Delete with the × buttons.
-- **Automation** — add WiZ smart bulbs (scan the network or type an IP), test them with On / Off, name them. Each reminder then has a *Smart bulbs* section: turn on / turn off, which bulbs, and after how many minutes to switch back. Needs *Allow local communication* enabled in the WiZ app.
+- **Media** — upload any audio file and PNG/JPG icons straight from the browser (both are converted to the device's format in‑browser). Delete with the × buttons.
+- **Automation** — add and control Philips WiZ smart bulbs. See [Smart bulbs (WiZ)](#-smart-bulbs-wiz).
 - **Device** — tap sensitivity (with a live “tap force” readout), *Test alert*, *Deep sleep test*, *Reboot*, *Reset Wi‑Fi* (reopens the phone setup portal), and the log of the last 100 doorbell rings.
 
 Everything is saved to `/config.json` on the device — **no reflashing to change settings.**
@@ -175,6 +184,62 @@ the device. On tap, the first reminder fires immediately and the **whole day’s
 shift** so they line up from your wake moment — **keeping the gaps you configured**
 (e.g. if breakfast was 2 h 30 after almonds, it still is). It re‑arms every morning.
 Turn it off to go back to your fixed clock times.
+
+---
+
+## 💡 Smart bulbs (WiZ)
+
+Alfred can switch **Philips WiZ** bulbs (the box says *WiZ Connected*) when a reminder
+fires — for example a warm light at wake‑up that turns itself off 15 minutes later.
+It talks to the bulbs directly over your Wi‑Fi (UDP port 38899); no cloud, no account,
+and the WiZ app, Alexa and Google keep working alongside. WiZ smart plugs use the same
+protocol. **Philips Hue is a different system and is not supported.**
+
+### 1. Prepare the bulb (WiZ app)
+
+1. Set the bulb up in the WiZ app as usual, on the **same Wi‑Fi network** as Alfred.
+2. In the WiZ app's settings, turn on **Allow local communication** (under Security).
+3. Bulbs on newer firmware (1.38 and later) also refuse commands that are not signed.
+   Either set the app's Security option to **allow all controls**, or use a signing
+   key (step 4 below). Until one of these is done the bulb shows up in a scan but
+   does not react, and its row says **Refused**.
+
+### 2. Add the bulb (Automation tab)
+
+1. Open the Alfred web page and go to the **Automation** tab.
+2. Press **Scan for WiZ bulbs**, then **Add** on each bulb found. If the scan finds
+   nothing, type the bulb's IP address (from your router or the WiZ app) and press **Add**.
+3. Use **On / Off** to check it is the right bulb, give it a name, and press **Save**.
+   Up to 16 bulbs. If the router later gives a bulb a new address, Alfred follows it.
+4. *Only if a bulb says Refused:* paste your home's `udp_signing_key` (32 characters,
+   from the WiZ app's local‑integration export) into **Signing key** and press Save.
+   Signed commands need the device clock to be right, so Wi‑Fi time sync must have run.
+
+Each bulb row also has a **colour picker**, a **white (warm → cool)** slider and a
+**brightness** slider. They act on the bulb straight away and show what it reports.
+
+### 3. Use it in a reminder
+
+Open a reminder on the **Reminders** tab and find **Smart bulbs**:
+
+| Setting | What it does |
+|---|---|
+| **Leave alone / Turn on / Turn off** | what happens to the bulbs when the reminder fires |
+| Bulb chips | tap the bulbs this reminder should switch |
+| **Light** (Turn on only) | *As it was*, *White* (warm → cool) or a *Colour* |
+| **Brightness** (Turn on only) | 10–100 %, or 0 to leave it as it was |
+| **… again after N minutes** | switch back after this long; 0 leaves the bulbs that way |
+
+**Test** in the editor switches the bulbs immediately and, if a switch‑back is set,
+back again after 10 seconds, so you don't have to wait.
+
+### Good to know
+
+- Alfred needs Wi‑Fi to reach a bulb. In the *“sync then off”* Wi‑Fi mode it reconnects
+  briefly when a reminder fires, so the bulb reacts a few seconds late.
+- In the scheduled *Deep sleep* power mode the switch‑back can be up to a minute late.
+- Saving a changed bulb list cancels a switch‑back that is still counting down.
+- Other brands (e.g. Qubo plugs) are not supported — they have no documented local control.
 
 ---
 
@@ -247,7 +312,7 @@ reinderesp/
    ├─ ReminderESP32/             ← the DISPLAY firmware (the main sketch)
    │  ├─ ReminderESP32.ino       ← main loop: LVGL, Wi-Fi/NTP, scheduler, power
    │  ├─ config.h                ← timezone, pins, feature toggles (no Wi-Fi password — set from phone)
-   │  ├─ ui.*  schedule.*  audio.*  imu.*  rtc.*  espnow.*  webconfig.*  ringlog.*
+   │  ├─ ui.*  schedule.*  audio.*  imu.*  rtc.*  espnow.*  webconfig.*  ringlog.*  iot.*
    │  ├─ partitions.csv          ← 16 MB layout (3 MB app + LittleFS)
    │  └─ src/es8311/  src/images/
    ├─ DoorbellButton/            ← the wireless doorbell BUTTON firmware (2nd ESP)
@@ -270,6 +335,8 @@ reinderesp/
 | No sound | check the I2S pins in `config.h`; reminders still work with the built‑in chime |
 | I2C scan finds nothing | put the right SDA/SCL first in `I2C_CANDIDATES` (`config.h`) |
 | Clock stuck `--:--`, shows `offline` | Wi‑Fi not set up / wrong password — join **`Alfred-Setup`** from a phone to (re)configure, or use *Reset Wi‑Fi*; the RTC still keeps time once seeded |
+| WiZ bulb found by Scan but won't switch (row says *Refused*) | newer bulb firmware wants signed commands — allow all controls in the WiZ app's Security settings, or enter the signing key on the Automation tab |
+| WiZ bulb not found by Scan | check it is on the same Wi‑Fi and *Allow local communication* is on in the WiZ app; or add it by IP |
 | Web page unreachable | in Wi‑Fi *“sync then off”* mode the page is only up ~60 s after boot / a Save — press **Reboot** |
 | Board won’t stay on from battery | the firmware must be flashed (it holds the GPIO15 power‑latch) — on USB it always runs |
 | Uploaded image blank on the alert screen | filenames longer than the icon field truncate — keep icon names short; the firmware rebuilds `<base>.bin` |
