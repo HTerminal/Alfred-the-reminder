@@ -17,6 +17,9 @@ struct Rem {
   uint8_t  wait;         // 1 = stay on screen until tapped; 0 = hide by itself after showSecs
   uint16_t showSecs;     // wait=0: seconds the reminder stays on the display (0 = g_autoHideSecs)
   uint8_t  vol;          // playback volume for this reminder, 0..100 (see audio_set_volume)
+  uint16_t bulbMask;     // smart bulbs this reminder switches (bit i = g_bulbs[i], see iot.h)
+  uint8_t  bulbAct;      // 0 = leave the bulbs alone, 1 = turn them on, 2 = turn them off
+  uint16_t bulbMin;      // switch them back after this many minutes (0 = leave them)
 };
 enum AlertSound { SND_LOOP, SND_ONCE, SND_SILENT };
 

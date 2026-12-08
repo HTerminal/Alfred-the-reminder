@@ -3,6 +3,21 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] — 2026-12-08
+
+### Added
+- **Smart bulbs (WiZ).** A new **Automation** tab on the web page finds WiZ
+  bulbs on the Wi-Fi (*Scan*), or takes one by IP address, with On / Off buttons
+  to check each one and a name for it. Up to 16 bulbs.
+- **Reminders can switch bulbs.** The reminder editor has a *Smart bulbs*
+  section: turn the chosen bulbs on or off when the reminder fires, and switch
+  them back after a set number of minutes (0 = leave them). The editor's *Test*
+  switches them at once and back after 10 seconds.
+- Bulbs are driven directly over the local network (UDP 38899, no cloud); each
+  command is repeated until the bulb acknowledges it, and a bulb whose address
+  changes is followed by its MAC. In the "sync then off" Wi-Fi mode the device
+  reconnects briefly to send the command.
+
 ## [1.5.1] — 2026-12-04
 
 ### Fixed
@@ -191,6 +206,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.6.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.6.0
 [1.5.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.5.1
 [1.5.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.5.0
 [1.4.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.4.0

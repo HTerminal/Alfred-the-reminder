@@ -25,6 +25,7 @@ so it never drifts and survives power cuts — and keeps working with **no Wi‑
 - **Sleep schedule** — per‑time‑of‑day windows: **On / Display‑off / Deep‑sleep** to save battery.
 - **Wake‑up mode** — a silent “Awake?” screen; tap it and the whole day’s reminders shift to line up from your wake time (gaps preserved).
 - **Battery aware** — on‑screen battery gauge, low‑battery auto power‑saving, and a **USB = always full power** rule.
+- **Smart bulbs** — reminders can switch **WiZ** bulbs on or off over the local network and switch them back after a delay.
 - **Ring log** — last 100 doorbell rings with date & time, viewable on the web page.
 - **Boot summary** — a 3‑second recap of your plan on power‑up.
 
@@ -162,6 +163,7 @@ The page is laid out like a phone app, with five tabs along the bottom. Changes 
 - **Display** — home screen theme (*Clock first* or *Next event first*), a **screen designer** for the home and alert screens (a live copy of the device screen: drag any element to move it, tap it to resize, recolour or hide it; images can be resized too), doorbell on/off switch, doorbell sound switch and how long the door screen stays on, Wake‑up mode.
 - **Power** — sleep schedule windows (**On / Display‑off / Deep‑sleep**; uncovered hours stay On), low‑battery thresholds, Wi‑Fi mode.
 - **Media** — upload WAVs and PNG/JPG icons straight from the browser (images are converted to the display format in‑browser). Delete with the × buttons.
+- **Automation** — add WiZ smart bulbs (scan the network or type an IP), test them with On / Off, name them. Each reminder then has a *Smart bulbs* section: turn on / turn off, which bulbs, and after how many minutes to switch back. Needs *Allow local communication* enabled in the WiZ app.
 - **Device** — tap sensitivity (with a live “tap force” readout), *Test alert*, *Deep sleep test*, *Reboot*, *Reset Wi‑Fi* (reopens the phone setup portal), and the log of the last 100 doorbell rings.
 
 Everything is saved to `/config.json` on the device — **no reflashing to change settings.**

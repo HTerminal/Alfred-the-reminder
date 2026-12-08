@@ -5,6 +5,7 @@
 #include <ArduinoJson.h>
 #include "src/images/images.h"
 #include "ui.h"
+#include "iot.h"
 
 Rem   g_schedule[MAX_REM];
 int   g_scheduleCount = 0;
@@ -63,12 +64,16 @@ void rem_from_json(Rem &r, JsonObject o) {
   r.wait = (o["wait"] | 1) ? 1 : 0;
   r.showSecs = (uint16_t)clampi(o["secs"] | 0, 0, 300);
   r.vol = (uint8_t)clampi(o["vol"] | g_volume, 0, 100);
+  r.bulbMask = (uint16_t)clampi(o["bulbs"] | 0, 0, 0xFFFF);
+  r.bulbAct  = (uint8_t)clampi(o["bact"] | 0, 0, 2);
+  r.bulbMin  = (uint16_t)clampi(o["bmin"] | 0, 0, 1440);
 }
 
 void rem_to_json(const Rem &r, JsonObject o) {
   o["h"] = r.hour; o["m"] = r.minute;
   o["name"] = r.name; o["sound"] = r.sound; o["icon"] = r.icon;
   o["rep"] = r.repeatMin; o["until"] = r.until; o["snd"] = r.snd; o["wait"] = r.wait; o["secs"] = r.showSecs; o["vol"] = r.vol;
+  o["bulbs"] = r.bulbMask; o["bact"] = r.bulbAct; o["bmin"] = r.bulbMin;
 }
 
 // How long after its start time a repeating reminder keeps repeating (minutes).
@@ -156,6 +161,7 @@ const char *icon_keys() {
 static void setRem(int i, uint8_t h, uint8_t m, const char *name, const char *sound, const char *icon, uint32_t accent) {
   g_schedule[i].hour = h; g_schedule[i].minute = m; g_schedule[i].accent = accent;
   g_schedule[i].repeatMin = 0; g_schedule[i].until = -1; g_schedule[i].snd = SND_LOOP; g_schedule[i].wait = 1; g_schedule[i].showSecs = 0; g_schedule[i].vol = CHIME_VOLUME;
+  g_schedule[i].bulbMask = 0; g_schedule[i].bulbAct = 0; g_schedule[i].bulbMin = 0;
   strncpy(g_schedule[i].name,  name,  sizeof(g_schedule[i].name)  - 1); g_schedule[i].name[sizeof(g_schedule[i].name) - 1]   = 0;
   strncpy(g_schedule[i].sound, sound, sizeof(g_schedule[i].sound) - 1); g_schedule[i].sound[sizeof(g_schedule[i].sound) - 1] = 0;
   strncpy(g_schedule[i].icon,  icon,  sizeof(g_schedule[i].icon)  - 1); g_schedule[i].icon[sizeof(g_schedule[i].icon) - 1]   = 0;
@@ -192,6 +198,7 @@ void schedule_load() {
   g_volume     = clampi(doc["volume"] | CHIME_VOLUME, 0, 100);   // before the reminders: it is their default
   g_tempOffset = doc["tempOfs"] | 0.0f;
   g_tempUnit   = (doc["tempUnit"] | 0) ? 1 : 0;
+  bulbs_from_json(doc["bulbs"]);
 
   g_scheduleCount = 0;
   for (JsonObject o : doc["reminders"].as<JsonArray>()) {
@@ -254,6 +261,7 @@ bool schedule_save() {
   layout_to_json(doc["layout"].to<JsonArray>());
   doc["hdr"] = g_hdrText;
   doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
+  bulbs_to_json(doc["bulbs"].to<JsonArray>());
 
   File f = LittleFS.open("/config.json", "w");
   if (!f) return false;

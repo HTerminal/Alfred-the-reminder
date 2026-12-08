@@ -6,6 +6,7 @@
 #include "ui.h"
 #include "imu.h"
 #include "ringlog.h"
+#include "iot.h"
 #include <Arduino.h>
 #include <time.h>
 #include <WiFi.h>
@@ -110,6 +111,15 @@ input[type=file]{font-size:14px;padding:9px}
 .elbar input[type=number]{width:84px;flex:none;text-align:center}
 .elbar small{color:var(--dim);font-size:12px;margin-left:-4px}
 .elbar input[type=color]{width:48px;flex:none;padding:4px}
+/* automation: bulbs */
+.bulb{padding:12px 0;border-top:1px solid var(--line)}.bulb:first-child{border-top:0;padding-top:0}
+.bh,.bf,.addr{display:flex;align-items:center;gap:10px}.bf{margin-top:8px}
+.bf span{flex:1;font-size:13px;color:var(--dim)}.bf .btn{min-width:64px}.addr .btn{flex:none}
+.dot{flex:none;width:11px;height:11px;border-radius:50%;background:#3a404b}
+.dot.on{background:#f2c14e;box-shadow:0 0 8px #f2c14e}.dot.off{background:#6e7686}
+.bchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.bchip{min-height:40px;padding:6px 15px;border-radius:99px;background:#0e1014;border:1px solid #333842;color:var(--dim);font-size:14px;font-weight:600}
+.bchip.on{background:var(--accd);color:var(--acc);border-color:var(--acc)}
 /* fab, save bar, tabs, sheet, toast */
 .fab{position:fixed;right:18px;bottom:calc(var(--tab) + 18px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;border-radius:20px;background:var(--acc);color:#06140c;font-size:30px;line-height:1;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none}
 .fab.on{display:block}
@@ -246,6 +256,24 @@ input[type=file]{font-size:14px;padding:9px}
  <div class=sec>Doorbell ring log <button onclick=loadRings() style="color:var(--acc);font-weight:700;margin-left:8px">Refresh</button></div>
  <div class=card id=ringlog></div>
 </section>
+
+<section class=page id=p5>
+ <div class=sec>Smart bulbs &mdash; WiZ</div>
+ <div class=card>
+  <div id=bulbs></div>
+  <button class="btn p w" style=margin-top:12px id=scanB onclick=scanBulbs()>Scan for WiZ bulbs</button>
+  <div id=found style=margin-top:6px></div>
+  <label class=f>Or add one by its IP address</label>
+  <div class=addr><input id=bIp placeholder="192.168.1.60" inputmode=decimal aria-label="Bulb IP address"><button class=btn onclick=addBulbIp()>Add</button></div>
+  <p class=hint>Use <b>On</b> / <b>Off</b> to check you have the right bulb, give it a name, then press <b>Save</b>.</p>
+ </div>
+ <div class=sec>Using them</div>
+ <div class=card>
+  <p class=hint style=margin:0>Open a reminder on the <b>Reminders</b> tab and look for <b>Smart bulbs</b>: choose Turn on or Turn off, pick which bulbs, and how many minutes later they switch back.</p>
+  <p class=hint>The bulbs must be on the same Wi-Fi as Alfred, with <b>Allow local communication</b> turned on in the WiZ app (Settings &rarr; Security). Alfred talks to them directly &mdash; no cloud. WiZ smart plugs work the same way.</p>
+  <p class=hint>Alfred needs Wi-Fi to reach a bulb. With Power &rarr; Wi-Fi set to &ldquo;sync then off&rdquo; it reconnects for a moment when a reminder fires, which takes a few seconds.</p>
+ </div>
+</section>
 </main>
 
 <button class="fab on" id=fab onclick=addRem() aria-label="Add reminder">+</button>
@@ -257,6 +285,7 @@ input[type=file]{font-size:14px;padding:9px}
  <button><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg>Power</button>
  <button><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>Media</button>
  <button><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Device</button>
+ <button><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.4c.7.7 1 1.6 1 2.6h6c0-1 .3-1.9 1-2.6A6 6 0 0 0 12 3z"/></svg>Automation</button>
 </nav>
 
 <div class=shade id=shade onclick=closeSheet()></div>
@@ -289,6 +318,14 @@ input[type=file]{font-size:14px;padding:9px}
  </div>
  <div id=eVolW><label class=f>Volume &mdash; <b id=eVolV></b></label><input type=range id=eVol min=0 max=100 step=1>
   <p class=hint>Around 75 is normal level. Higher boosts the sound, which can distort loud recordings; lower it if a sound crackles.</p></div>
+ <label class=f>Smart bulbs</label>
+ <div class=seg id=eBact><button data-v=0>Leave alone</button><button data-v=1>Turn on</button><button data-v=2>Turn off</button></div>
+ <div id=eBulbW>
+  <div class=bchips id=eBulbs></div>
+  <label class=f id=eBminL></label>
+  <input type=number id=eBmin min=0 max=1440 inputmode=numeric>
+  <p class=hint id=eBulbH></p>
+ </div>
  <div class=acts><button class="btn d" onclick=delRem()>Delete</button><button class=btn onclick=testRem()>Test</button><button class="btn p" onclick=closeSheet()>Done</button></div>
  <p class=hint style=text-align:center>Test shows this reminder on the device right now, exactly as set above &mdash; no need to save first.</p>
 </div>
@@ -297,7 +334,7 @@ input[type=file]{font-size:14px;padding:9px}
 <script>
 const $=id=>document.getElementById(id);
 let S={reminders:[],power:[]},SOUNDS=[],ICONS=[],IMAGES=[],cur=-1,tab=0;
-const TITLES=['Reminders','Display','Power','Media','Device'];
+const TITLES=['Reminders','Display','Power','Media','Device','Automation · IoT'];
 const MODES=['On','Display off','Deep sleep'];
 const REPS=[0,15,30,60,120,180,240,360];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -315,8 +352,8 @@ function segOn(el,cb){el.onclick=e=>{let b=e.target.closest('button');if(!b)retu
 /* ---- tabs ---- */
 [...$('tabs').children].forEach((b,i)=>b.onclick=()=>{tab=i;
  [...$('tabs').children].forEach((x,j)=>x.classList.toggle('on',i==j));
- for(let j=0;j<5;j++)$('p'+j).classList.toggle('on',i==j);
- $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==1)fitDev();if(i==4)loadRings()});
+ for(let j=0;j<6;j++)$('p'+j).classList.toggle('on',i==j);
+ $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==1)fitDev();if(i==4)loadRings();if(i==5)bulbStatus()});
 
 /* ---- reminders ---- */
 function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60+R[a].m-R[b].h*60-R[b].m);
@@ -325,10 +362,11 @@ function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60
   c+=`<span class="chip${r.rep?' a':''}">${repTxt(r.rep)}${!r.rep?'':r.until==-2?', forever':' until '+t12(r.until<0?1439:r.until).join(' ')}</span>`;
   c+=`<span class=chip>${['Keeps ringing','Rings once','Silent'][r.snd]}</span>`;
   if(!r.wait)c+=`<span class=chip>On screen ${r.secs<60?r.secs+' s':r.secs/60+' min'}</span>`;
+  if(r.bact&&r.bulbs)c+=`<span class="chip a">Bulb ${r.bact==1?'on':'off'}${r.bmin?' for '+r.bmin+' min':''}</span>`;
   return `<button class=rem onclick=openRem(${i})><div class=t>${t[0]}<small>${t[1]}</small></div><div class=b><div class=n>${esc(r.name||'Untitled')}</div><div class=chips>${c}</div></div><div class=chev>&rsaquo;</div></button>`}).join('')
   :'<div class=empty>No reminders yet.<br>Tap + to add your first one.</div>'}
 function addRem(){if(S.reminders.length>=24){toast('Limit is 24 reminders');return}
- S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1,secs:30,vol:S.volume});dirty();renderRems();openRem(S.reminders.length-1)}
+ S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1,secs:30,vol:S.volume,bulbs:0,bact:0,bmin:0});dirty();renderRems();openRem(S.reminders.length-1)}
 function openRem(i){cur=i;let r=S.reminders[i];
  $('eName').value=r.name;$('eTime').value=pad(r.h)+':'+pad(r.m);
  $('eRep').value=REPS.includes(r.rep)?r.rep:-1;$('eCus').value=r.rep||45;
@@ -337,7 +375,7 @@ function openRem(i){cur=i;let r=S.reminders[i];
  $('eSound').innerHTML='<option value="">Default chime</option>'+SOUNDS.map(x=>`<option${x==sn?' selected':''}>${esc(x)}</option>`).join('');
  $('eIcon').innerHTML=`<option value="">No image (big text)</option>`+ICONS.map(x=>`<option${x==r.icon?' selected':''}>${esc(x)}</option>`).join('');
  $('eSecs').value=[10,20,30,60,120,180,300].reduce((a,b)=>Math.abs(b-r.secs)<Math.abs(a-r.secs)?b:a);
- $('eVol').value=r.vol;
+ $('eVol').value=r.vol;$('eBmin').value=r.bmin;
  sheetUI();$('shade').classList.add('on');$('sheet').classList.add('on')}
 function sheetUI(){let r=S.reminders[cur];if(!r)return;
  $('eRepX').style.display=r.rep?'':'none';$('eUntil').style.display=r.until==-2?'none':'';$('eCusW').style.visibility=$('eRep').value==-1?'':'hidden';
@@ -345,7 +383,12 @@ function sheetUI(){let r=S.reminders[cur];if(!r)return;
  $('eSoundW').style.visibility=r.snd==2?'hidden':'';
  $('eSndH').textContent=['Rings 10 s on, 10 s off until dismissed.','Plays the sound one time, then stays quiet.','No sound at all — the screen just shows the reminder.'][r.snd];
  $('eSecsW').style.display=r.wait?'none':'';$('eVolW').style.display=r.snd==2?'none':'';$('eVolV').textContent=r.vol+'%';
- $('eWaitH').textContent=r.wait?'Stays on the display until you tap the device.':'Leaves the display by itself — choose how long below.'}
+ $('eWaitH').textContent=r.wait?'Stays on the display until you tap the device.':'Leaves the display by itself — choose how long below.';
+ seg($('eBact'),r.bact);$('eBulbW').style.display=r.bact?'':'none';let on=r.bact==1;
+ $('eBulbs').innerHTML=S.bulbs.length?S.bulbs.map((b,i)=>`<button class="bchip${r.bulbs>>i&1?' on':''}" onclick=tbulb(${i})>${esc(b.name||'Bulb')}</button>`).join(''):'<span class=hint style=margin:0>No bulbs yet — add one on the Automation tab first.</span>';
+ $('eBminL').textContent='Turn '+(on?'off':'on')+' again after … minutes (0 = leave '+(on?'on':'off')+')';
+ $('eBulbH').textContent=!r.bulbs?'Tap the bulbs this reminder should switch.':'When this reminder fires the chosen bulbs turn '+(on?'on':'off')+(r.bmin?', then '+(on?'off':'on')+' again '+r.bmin+' min later.':' and stay that way.')+' Test switches them now'+(r.bmin?' and back after 10 seconds.':'.')}
+function tbulb(i){let r=S.reminders[cur];if(r){r.bulbs^=1<<i;dirty();sheetUI()}}
 function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on');cur=-1;renderRems()}
 async function testRem(){let r=S.reminders[cur];if(!r)return;try{await post('/api/test',r);
  toast(r.wait?'On the device now — tap it to dismiss':'On the device now for '+(r.secs<60?r.secs+' s':r.secs/60+' min'))}catch(e){toast('Could not reach the device')}}
@@ -361,6 +404,8 @@ $('eSound').onchange=ed((r,v)=>r.sound=v?'/sounds/'+v:'');
 $('eIcon').onchange=ed((r,v)=>r.icon=v);
 $('eSecs').onchange=ed((r,v)=>r.secs=+v);
 $('eVol').oninput=ed((r,v)=>r.vol=+v);
+$('eBmin').oninput=ed((r,v)=>r.bmin=Math.min(1440,Math.max(0,Math.round(+v)||0)));
+segOn($('eBact'),v=>{let r=S.reminders[cur];if(r){r.bact=v;if(v&&!r.bulbs)r.bulbs=(1<<S.bulbs.length)-1;dirty();sheetUI()}});
 segOn($('eSnd'),v=>{let r=S.reminders[cur];if(r){r.snd=v;dirty();sheetUI()}});
 $('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();sheetUI()}};
 
@@ -475,6 +520,29 @@ async function upImg(){let f=$('img').files[0];if(!f){toast('Choose an image fir
   await fetch('/api/upload',{method:'POST',body:fd})}
  $('img').value='';await refreshFiles();toast('Image added: '+nm+'.bin')}
 
+/* ---- automation / IoT: WiZ bulbs. A reminder keeps its bulbs as a bit mask of this list ---- */
+let BST=[],FOUND=null;
+function renderBulbs(){let B=S.bulbs;$('bulbs').innerHTML=B.length?B.map((b,i)=>{let s=BST[i]||{},t=s.online?(s.on==undefined?'Online':s.on?'On':'Off'):s.online===false?'Not answering':'';
+ return `<div class=bulb><div class=bh><i class="dot${s.online?s.on?' on':' off':''}"></i><input value="${esc(b.name)}" maxlength=19 aria-label="Bulb name" oninput="bname(${i},this.value)"><button class=x onclick=delBulb(${i}) aria-label="Remove bulb">&#10005;</button></div>
+ <div class=bf><span>${esc(b.ip)}${t?' · '+t:''}</span><button class=btn onclick=bset(${i},1)>On</button><button class=btn onclick=bset(${i},0)>Off</button></div></div>`}).join(''):'<div class=empty style=padding:8px>No bulbs added yet.</div>';
+ renderFound()}
+function renderFound(){if(!FOUND){$('found').innerHTML='';return}
+ let N=FOUND.filter(f=>!S.bulbs.some(b=>(b.mac&&b.mac==f.mac)||b.ip==f.ip));
+ $('found').innerHTML=N.length?N.map(f=>`<div class=li><span>WiZ light at ${esc(f.ip)}</span><button class="btn p" data-ip="${esc(f.ip)}" data-mac="${esc(f.mac)}" onclick="addBulb(this.dataset.ip,this.dataset.mac)">Add</button></div>`).join('')
+  :`<p class=hint>${FOUND.length?'Every bulb that answered is already in your list.':'No WiZ bulb answered. Check it is powered, on this Wi-Fi, and that local communication is allowed in the WiZ app — or add it by IP address below.'}</p>`}
+function bname(i,v){S.bulbs[i].name=v;dirty()}
+function addBulb(ip,mac){if(S.bulbs.length>=16){toast('Limit is 16 bulbs');return}
+ if(S.bulbs.some(b=>b.ip==ip)){toast('That bulb is already in the list');return}
+ S.bulbs.push({name:'Bulb '+(S.bulbs.length+1),ip:ip,mac:mac||''});dirty();renderBulbs();toast('Added — name it, then press Save')}
+function addBulbIp(){let v=$('bIp').value.trim();if(!/^(\d{1,3}\.){3}\d{1,3}$/.test(v)){toast('Type an address like 192.168.1.60');return}$('bIp').value='';addBulb(v,'')}
+function delBulb(i){if(!confirm('Remove '+(S.bulbs[i].name||'this bulb')+'?'))return;S.bulbs.splice(i,1);BST.splice(i,1);
+ S.reminders.forEach(r=>{let m=r.bulbs||0;r.bulbs=(m&((1<<i)-1))|((m>>(i+1))<<i);if(!r.bulbs)r.bact=0});dirty();renderBulbs();renderRems()}
+async function bset(i,on){try{let r=await post('/api/iot/set',{ip:S.bulbs[i].ip,on:!!on});if(!r.ok)throw 0;toast('Sent '+(on?'on':'off')+' to '+(S.bulbs[i].name||'the bulb'));setTimeout(bulbStatus,700)}
+ catch(e){toast('Could not send — is that address on this Wi-Fi?')}}
+async function bulbStatus(){try{let a=await(await fetch('/api/iot/status')).json();BST=S.bulbs.map(b=>a.find(x=>x.ip==b.ip)||{});if(!$('bulbs').contains(document.activeElement))renderBulbs()}catch(e){}}
+async function scanBulbs(){let b=$('scanB');b.disabled=true;b.textContent='Scanning…';try{FOUND=await(await fetch('/api/iot/scan')).json()}catch(e){toast('Could not reach the device')}
+ b.disabled=false;b.textContent='Scan for WiZ bulbs';renderFound()}
+
 /* ---- device ---- */
 const ACT={test:[null,'Alert triggered on the device'],
  reboot:['Reboot the device now?','Rebooting…'],
@@ -488,14 +556,15 @@ setInterval(async()=>{if(tab!=4||document.hidden)return;try{let j=await(await fe
 /* ---- load / save ---- */
 async function load(){let s=await(await fetch('/api/state')).json();TRAW=s.tempRaw==undefined?null:+s.tempRaw;
  SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
- S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30,vol:r.vol==undefined?90:r.vol})),
+ S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30,vol:r.vol==undefined?90:r.vol,bulbs:r.bulbs||0,bact:r.bact||0,bmin:r.bmin||0})),
+  bulbs:(s.bulbs||[]).map(b=>({name:b.name||'',ip:b.ip||'',mac:b.mac||''})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
   wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30,
   hdr:s.hdr==undefined?'UP NEXT':s.hdr,volume:s.volume==undefined?90:s.volume,tempOfs:s.tempOfs||0,tempUnit:s.tempUnit||0,
   layout:DEF.map((d,t)=>d.map((e,i)=>{let v=s.layout&&s.layout[t]&&s.layout[t][i];return Array.isArray(v)&&v.length>=4?[v[0],v[1],v[2],v[3],v.length>4?v[4]:e[4]]:[...e]}))};
  $('ring').value=S.ringSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
  $('tap').value=S.tapG;$('tapv').textContent=(+S.tapG).toFixed(2)+' g';
- renderRems();renderDisp();renderWins();renderMedia()}
+ renderRems();renderDisp();renderWins();renderMedia();renderBulbs()}
 async function saveAll(){try{let r=await post('/api/save',S);if(!r.ok)throw 0;$('save').classList.remove('on');toast('Saved to the device')}catch(e){toast('Could not save — is the device reachable?')}}
 load().catch(()=>toast('Could not reach the device'));
 </script></body></html>)HTML";
@@ -540,6 +609,7 @@ static void handleState() {
   layout_to_json(doc["layout"].to<JsonArray>());
   doc["hdr"] = g_hdrText;
   doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
+  bulbs_to_json(doc["bulbs"].to<JsonArray>());
   float traw = boardTempRaw();
   if (!isnan(traw)) doc["tempRaw"] = serialized(String(traw, 1));   // live board reading, before the offset
 
@@ -585,6 +655,8 @@ static void handleSave() {
   layout_from_json(doc["layout"]);
   if (doc["hdr"].is<const char *>()) { strncpy(g_hdrText, doc["hdr"] | "", sizeof(g_hdrText) - 1); g_hdrText[sizeof(g_hdrText) - 1] = 0; }
 
+  bulbs_from_json(doc["bulbs"]);
+
   schedule_save();
   scheduleDirty = true;
   server.send(200, "text/plain", "ok");
@@ -615,6 +687,17 @@ const Rem *webconfig_test_rem() { return testHasRem ? &testRem : nullptr; }
 static void handleSleep()  { sleepPending  = true; server.send(200, "text/plain", "ok"); }
 static void handleReboot() { rebootPending = true; server.send(200, "text/plain", "ok"); }
 static void handleWifiReset() { wifiResetPending = true; server.send(200, "text/plain", "ok"); }
+
+// ---- automation / IoT (WiZ bulbs, see iot.cpp) ----
+static void sendJson(JsonDocument &doc) { String out; serializeJson(doc, out); server.send(200, "application/json", out); }
+static void handleIotScan()   { JsonDocument doc; iot_scan(doc.to<JsonArray>());   sendJson(doc); }   // blocks ~1.3 s
+static void handleIotStatus() { JsonDocument doc; iot_status(doc.to<JsonArray>()); sendJson(doc); }   // blocks ~0.5 s
+static void handleIotSet() {                       // {ip, on}: the page's On / Off buttons (works before saving)
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain"))) { server.send(400, "text/plain", "bad json"); return; }
+  bool ok = iot_set_ip(doc["ip"] | "", doc["on"] | false);
+  server.send(ok ? 200 : 400, "text/plain", ok ? "ok" : "bad address");
+}
 
 // last 100 doorbell rings, newest first, formatted in the device's local time
 static void handleRingLog() {
@@ -674,6 +757,9 @@ void webconfig_begin() {
   server.on("/api/wifireset", HTTP_POST, handleWifiReset);
   server.on("/api/save", HTTP_POST, handleSave);
   server.on("/api/delete", HTTP_POST, handleDelete);
+  server.on("/api/iot/scan", HTTP_GET, handleIotScan);
+  server.on("/api/iot/status", HTTP_GET, handleIotStatus);
+  server.on("/api/iot/set", HTTP_POST, handleIotSet);
   server.on("/api/upload", HTTP_POST, []() { server.send(200, "text/plain", "ok"); }, handleUpload);
   server.begin();
   Serial.print("[web] config server at http://");

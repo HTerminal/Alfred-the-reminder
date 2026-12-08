@@ -36,6 +36,7 @@
 #include "espnow.h"
 #include "webconfig.h"
 #include "ringlog.h"
+#include "iot.h"
 
 // ------------------------- display driver ----------------------------
 Arduino_DataBus *bus = new Arduino_ESP32SPI(LCD_DC, LCD_CS, LCD_SCLK, LCD_MOSI, GFX_NOT_DEFINED /*MISO*/);
@@ -388,6 +389,10 @@ static void startAlert(const Rem &r, AlertKind kind, int dispMin) {
   audio_set_volume(r.vol);                              // each reminder has its own volume
   if (alertSnd != SND_SILENT) playReminderAudio();      // silent reminders only light the screen
   lastChime = millis();
+  // smart bulbs: switch them with the reminder, and back again after its delay.
+  // The editor's Test switches back after 10 s so both halves can be seen straight away.
+  if ((kind == KIND_REMINDER || kind == KIND_TEST) && r.bulbAct && r.bulbMask)
+    iot_trigger(r.bulbMask, r.bulbAct == 1, kind == KIND_TEST ? (r.bulbMin ? 10 : 0) : (uint32_t)r.bulbMin * 60);
 }
 
 static void startDoorbell() {
@@ -690,6 +695,15 @@ void loop() {
     }
   }
 
+  // smart bulbs: send queued commands / run the switch-back timers. If Wi-Fi is parked
+  // (sync-then-off on battery) bring it back for a moment so the command can go out.
+  iot_loop();
+  if (iot_busy() && wifiParked) {
+    wifiParked = false; WiFi.setAutoReconnect(true);
+    if (WiFi.status() != WL_CONNECTED) WiFi.begin();
+    bootGrace = millis() + 20000UL;
+  }
+
   // 3) once per second: clock, Wi-Fi status, schedule check
   if (millis() - lastSecond >= 1000) {
     lastSecond = millis();
@@ -808,7 +822,7 @@ void loop() {
       } else if (s_pmode == PWR_DISPLAY_OFF) {
         backlight(millis() < displayWakeUntil);       // dark unless a recent tap/alert lit it
       } else {                                         // PWR_DEEP_SLEEP -> light sleep (see note)
-        if (!audio_busy() && millis() > bootGrace && minutesToNextReminder(nowMin) > 1) {
+        if (!audio_busy() && !iot_busy() && millis() > bootGrace && minutesToNextReminder(nowMin) > 1) {
           if (!deepNoticeShown) {                       // 5s "going to sleep" notice on first entry
             char wt[48]; buildWakeText(wt, sizeof(wt), nextDeepWakeMin(nowMin));
             showSleepNotice(wt); ui_hide_sleep_notice();
