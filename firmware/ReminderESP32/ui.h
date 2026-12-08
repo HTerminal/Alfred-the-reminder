@@ -13,7 +13,7 @@ void ui_set_theme(int theme);   // 0 = big clock + small "up next"; 1 = big "up 
 //   x = horizontal CENTRE of the element (0..240), y = its top edge (0..280)
 //   size = text height in px (any value 8..240), or the image's width in px
 //   color = 0xRRGGBB text colour (unused for images; alert time uses the reminder's accent)
-enum { EL_CLOCK, EL_DATE, EL_HDR, EL_ICON, EL_ETIME, EL_ENAME, EL_TEMP, EL_COUNT };
+enum { EL_CLOCK, EL_DATE, EL_HDR, EL_ICON, EL_ETIME, EL_ENAME, EL_TEMP, EL_LAST, EL_COUNT };
 enum { LAYOUT_HOME0, LAYOUT_HOME1, LAYOUT_ALERT, LAYOUT_COUNT };
 struct UiElem { int16_t x, y; uint8_t size, show; uint32_t color; };
 extern UiElem g_layout[LAYOUT_COUNT][EL_COUNT];
@@ -28,6 +28,8 @@ void ui_fs_init();   // register the LittleFS driver with LVGL (drive 'L')
 void ui_update_clock(const char *hhmm, const char *ampm, const char *date);
 void ui_update_next(const void *icon, const char *timestr, const char *name);
 void ui_update_temp(const char *text);     // temperature readout, e.g. "24.5°C" ("" = none yet)
+void ui_update_last(const char *text);     // small grey line under the next event: "Done 8:05 AM" / "Last 8:00 AM" ("" = none)
+void ui_toast(const char *title, const char *text, uint32_t ms);   // brief full-screen note (button press feedback)
 void ui_update_status(const char *text);   // small line (e.g. "syncing time…")
 void ui_update_missed(int count);          // small "N missed" indicator (0 = hide)
 void ui_update_battery(int pct);           // small battery gauge, top-right near the IP (<0 = hide)

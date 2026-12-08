@@ -3,6 +3,26 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] — 2026-12-09
+
+### Added
+- **Remote buttons.** A small battery ESP32-C3 running the new
+  `firmware/AlfredButton` sketch wakes from deep sleep on a press, sends one
+  ESP-NOW packet and sleeps again. Add buttons on the Automation tab: press
+  *Search* and then the button, or type its MAC address. Up to 8.
+- **Done button for a reminder.** Pick a button in the reminder editor; pressing
+  it records when the task was done (and dismisses the reminder if it is
+  ringing). The time shows on the display under the next reminder.
+- **Last done / last alarm on the display** — a small grey line under the next
+  reminder: "Done 8:05 AM" when it has a button that was pressed, otherwise
+  "Last 8:00 AM", the time its alarm last went off. It is a new element in the
+  screen designer, so it can be moved, resized, recoloured or hidden.
+- **Counters** — a new kind of entry on the Reminders tab with no alarm: it
+  counts presses of its button (for example how many times the baby peed).
+  Shows today's count, the last press, and a "+1 now" button on the page.
+- **History.** Every alarm, done press and count is kept for 15 days. The
+  reminder editor and the counter sheet list it day by day.
+
 ## [1.7.0] — 2026-12-08
 
 ### Added
@@ -224,6 +244,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.8.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.8.0
 [1.7.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.7.0
 [1.6.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.6.1
 [1.6.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.6.0

@@ -31,6 +31,7 @@ so it never drifts and survives power cuts — and keeps working with **no Wi‑
 - **Wake‑up mode** — a silent “Awake?” screen; tap it and the whole day’s reminders shift to line up from your wake time (gaps preserved).
 - **Battery aware** — on‑screen battery gauge, low‑battery auto power‑saving, and a **USB = always full power** rule.
 - **Smart bulbs** — reminders can switch **Philips WiZ** bulbs on or off, in a chosen colour and brightness, and switch them back after a delay. Local network only, no cloud. See [Smart bulbs (WiZ)](#-smart-bulbs-wiz).
+- **Done buttons, counters & history** — a battery ESP32 button marks a reminder as done (the time shows on the display) or just counts presses; 15 days of history on the web page. See [Buttons, counters & history](#-buttons-counters--history).
 - **Ring log** — last 100 doorbell rings with date & time, viewable on the web page.
 - **Boot summary** — a 3‑second recap of your plan on power‑up.
 
@@ -169,10 +170,11 @@ The page is laid out like a phone app, with six tabs along the bottom. Changes a
   - **Wait for my tap** — stay on screen until you tap the device, or leave the display by itself after a time you pick (10 s – 5 min).
   - **Volume** — per reminder. Around 75 is normal level; higher boosts the sound and can distort loud recordings.
   - **Smart bulbs** — turn chosen bulbs on or off with the reminder (see below).
+  - **Done button** and **History** — see [Buttons, counters & history](#-buttons-counters--history). The same tab also lists your **Counters**.
 - **Display** — home screen theme (*Clock first* or *Next event first*), a **screen designer** for the home and alert screens (a live copy of the device screen: drag any element to move it, tap it to resize, recolour or hide it; images can be resized too), doorbell on/off switch, doorbell sound switch, doorbell volume and how long the door screen stays on, temperature unit and calibration, Wake‑up mode. Text can be any pixel size, not only the built‑in font sizes.
 - **Power** — sleep schedule windows (**On / Display‑off / Deep‑sleep**; uncovered hours stay On), low‑battery thresholds, Wi‑Fi mode.
 - **Media** — upload any audio file and PNG/JPG icons straight from the browser (both are converted to the device's format in‑browser). Delete with the × buttons.
-- **Automation** — add and control Philips WiZ smart bulbs. See [Smart bulbs (WiZ)](#-smart-bulbs-wiz).
+- **Automation** — add and control Philips WiZ smart bulbs, and add remote buttons. See [Smart bulbs (WiZ)](#-smart-bulbs-wiz) and [Buttons, counters & history](#-buttons-counters--history).
 - **Device** — tap sensitivity (with a live “tap force” readout), *Test alert*, *Deep sleep test*, *Reboot*, *Reset Wi‑Fi* (reopens the phone setup portal), and the log of the last 100 doorbell rings.
 
 Everything is saved to `/config.json` on the device — **no reflashing to change settings.**
@@ -240,6 +242,49 @@ back again after 10 seconds, so you don't have to wait.
 - In the scheduled *Deep sleep* power mode the switch‑back can be up to a minute late.
 - Saving a changed bulb list cancels a switch‑back that is still counting down.
 - Other brands (e.g. Qubo plugs) are not supported — they have no documented local control.
+
+---
+
+## 🔘 Buttons, counters & history
+
+A **button** is a second small ESP32 (an ESP32‑C3 is ideal) on a battery. It sleeps
+until pressed, sends Alfred one ESP‑NOW packet, and sleeps again. Alfred tells
+buttons apart by their MAC address, so you can have several (up to 8).
+
+### Build a button
+
+- Firmware: `firmware/AlfredButton/AlfredButton.ino`. Flash it with
+  `flash_alfred_button.bat COM9` (same board options as the doorbell button).
+- Wire a push‑button between **GPIO4** (the **D2** pad on a XIAO ESP32‑C3) and **3V3**.
+  On the C3 only GPIO0–5 can wake deep sleep; change `WAKE_GPIO` to use another of them.
+- After power‑on it stays awake 15 seconds (so it can be re‑flashed) and prints its
+  MAC address on the serial port. After that it deep‑sleeps; to flash it again, hold
+  **BOOT** while plugging in USB.
+
+### Add it to Alfred
+
+On the web page: **Automation → Buttons → Search for a button**, then press the
+button. It appears in the list — press **Add**, give it a name, **Save**. You can
+also type the MAC address by hand.
+
+### Use it
+
+- **Done button** — in a reminder's editor choose the button under *Done button*.
+  When you press it Alfred records the time, dismisses that reminder if it is
+  ringing, and shows a short note on the display. One button can serve several
+  reminders: the press goes to the one ringing now, else the one that rang last.
+- **On the display** — under the next reminder a small grey line shows
+  **Done 8:05 AM** (the last press), or **Last 8:00 AM** (the last time its alarm
+  went off) when it has no button or it was never pressed. It is an element in the
+  screen designer, so you can move, resize, recolour or hide it.
+- **Counters** — on the Reminders tab, **+ Add counter**. A counter has no alarm; it
+  only counts presses of its button (for example how many times the baby peed).
+  The card shows today's count and the last press; **+1 now** counts from the page.
+- **History** — every alarm, done press and count is kept for **15 days**. Open a
+  reminder or a counter to see it day by day.
+
+Like the doorbell, a press is only heard while Alfred's radio is awake — not during
+the scheduled *Deep sleep* power mode.
 
 ---
 
@@ -312,10 +357,11 @@ reinderesp/
    ├─ ReminderESP32/             ← the DISPLAY firmware (the main sketch)
    │  ├─ ReminderESP32.ino       ← main loop: LVGL, Wi-Fi/NTP, scheduler, power
    │  ├─ config.h                ← timezone, pins, feature toggles (no Wi-Fi password — set from phone)
-   │  ├─ ui.*  schedule.*  audio.*  imu.*  rtc.*  espnow.*  webconfig.*  ringlog.*  iot.*
+   │  ├─ ui.*  schedule.*  audio.*  imu.*  rtc.*  espnow.*  webconfig.*  ringlog.*  iot.*  hist.*
    │  ├─ partitions.csv          ← 16 MB layout (3 MB app + LittleFS)
    │  └─ src/es8311/  src/images/
    ├─ DoorbellButton/            ← the wireless doorbell BUTTON firmware (2nd ESP)
+   ├─ AlfredButton/              ← the battery "done" / counter BUTTON firmware
    ├─ data/sounds/               ← default reminder/ring WAVs (LittleFS)
    ├─ assets/                    ← icon-generation scripts + source PNGs
    ├─ *.bat                      ← setup / build / flash helpers (Windows)

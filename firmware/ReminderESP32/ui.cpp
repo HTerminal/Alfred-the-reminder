@@ -36,7 +36,7 @@ void ui_fs_init() {
 }
 
 // ---- home widgets ----
-static lv_obj_t *lbl_temp;
+static lv_obj_t *lbl_temp, *lbl_last;
 static lv_obj_t *lbl_clock, *lbl_ampm, *lbl_date, *lbl_status, *lbl_missed, *lbl_batt, *lbl_sleep, *divider;
 static lv_obj_t *next_icon, *lbl_next_hdr, *lbl_next_time, *lbl_next_ampm, *lbl_next_name;
 
@@ -71,10 +71,10 @@ static RamImg s_alertImg, s_homeImg;
 //    [1] home, next-first  : big event time + icon, small clock along the bottom
 //    [2] alert             : top label, big image, time, name
 static const UiElem LAYOUT_DEFAULT[LAYOUT_COUNT][EL_COUNT] = {
-  //  clock                      date                       label                      image                 event time                 event name                  temperature
-  { {108,  40, 48, 1, COL_TEXT}, {120, 100, 16, 1, COL_DIM}, { 56, 150, 14, 1, COL_DIM}, { 64, 166, 104, 1, 0}, {172, 190, 20, 1, COL_TEXT}, {180, 220, 16, 1, COL_DIM},  {120, 122, 16, 1, COL_ACCENT} },
-  { { 72, 252, 20, 1, COL_TEXT}, {168, 256, 14, 1, COL_DIM}, {120,  40, 14, 1, COL_DIM}, {120, 112, 104, 1, 0}, {108,  56, 48, 1, COL_TEXT}, {120, 222, 20, 1, COL_TEXT}, { 40,  44, 14, 1, COL_ACCENT} },
-  { {  0,   0, 14, 0, 0},        {  0,   0, 14, 0, 0},       {120,   4, 14, 1, COL_DIM}, {120,  28, 196, 1, 0}, {120, 226, 20, 1, COL_TEXT}, {120, 252, 16, 1, COL_TEXT}, {  0,   0, 14, 0, 0} },
+  //  clock                      date                       label                      image                 event time                 event name                  temperature                    last done / last alarm
+  { {108,  40, 48, 1, COL_TEXT}, {120, 100, 16, 1, COL_DIM}, { 56, 150, 14, 1, COL_DIM}, { 64, 166, 104, 1, 0}, {172, 190, 20, 1, COL_TEXT}, {180, 220, 16, 1, COL_DIM},  {120, 122, 16, 1, COL_ACCENT}, {180, 246, 14, 1, COL_DIM} },
+  { { 72, 252, 20, 1, COL_TEXT}, {168, 256, 14, 1, COL_DIM}, {120,  40, 14, 1, COL_DIM}, {120, 112, 104, 1, 0}, {108,  56, 48, 1, COL_TEXT}, {120, 222, 20, 1, COL_TEXT}, { 40,  44, 14, 1, COL_ACCENT}, {120, 242, 14, 1, COL_DIM} },
+  { {  0,   0, 14, 0, 0},        {  0,   0, 14, 0, 0},       {120,   4, 14, 1, COL_DIM}, {120,  28, 196, 1, 0}, {120, 226, 20, 1, COL_TEXT}, {120, 252, 16, 1, COL_TEXT}, {  0,   0, 14, 0, 0},            {  0,   0, 14, 0, 0} },
 };
 UiElem g_layout[LAYOUT_COUNT][EL_COUNT];
 char   g_hdrText[20] = "UP NEXT";
@@ -201,6 +201,7 @@ void ui_apply_layout() {
   place_time(lbl_clock, lbl_ampm, L[EL_CLOCK]);
   place_label(lbl_date, L[EL_DATE]);
   place_label(lbl_temp, L[EL_TEMP]);
+  place_label(lbl_last, L[EL_LAST]);
   lv_label_set_text(lbl_next_hdr, g_hdrText);
   place_label(lbl_next_hdr, L[EL_HDR]);
   set_shown(next_icon, L[EL_ICON].show && s_nextIcon);
@@ -314,6 +315,11 @@ void ui_init() {
   lbl_temp = lv_label_create(scr);
   lv_obj_set_style_text_font(lbl_temp, &lv_font_montserrat_16, 0);
   lv_label_set_text(lbl_temp, "");
+
+  // ---- "Done 8:05 AM" / "Last 8:00 AM" under the next event (placed by the layout) ----
+  lbl_last = lv_label_create(scr);
+  lv_obj_set_style_text_font(lbl_last, &lv_font_montserrat_14, 0);
+  lv_label_set_text(lbl_last, "");
 
   // ---- "N missed" indicator (tiny, top-right under the battery) ----
   lbl_missed = lv_label_create(scr);
@@ -451,6 +457,49 @@ void ui_update_next(const void *icon, const char *timestr, const char *name) {
 void ui_update_temp(const char *text) {
   set_text(lbl_temp, text);
   pos_label(lbl_temp, g_layout[s_theme][EL_TEMP]);    // width changed -> keep it centred
+}
+
+void ui_update_last(const char *text) {
+  set_text(lbl_last, text);
+  pos_label(lbl_last, g_layout[s_theme][EL_LAST]);
+}
+
+// ---- toast: a brief full-screen note, e.g. after a remote button press ----
+static lv_obj_t   *toast_box = nullptr;
+static lv_timer_t *toast_timer = nullptr;
+static void toast_cb(lv_timer_t *t) {
+  if (toast_box) { lv_obj_del(toast_box); toast_box = nullptr; }
+  lv_timer_del(t); toast_timer = nullptr;
+}
+void ui_toast(const char *title, const char *text, uint32_t ms) {
+  if (toast_timer) { lv_timer_del(toast_timer); toast_timer = nullptr; }
+  if (toast_box)   { lv_obj_del(toast_box); toast_box = nullptr; }
+  toast_box = lv_obj_create(lv_layer_top());
+  lv_obj_set_size(toast_box, LCD_W, LCD_H);
+  lv_obj_align(toast_box, LV_ALIGN_TOP_LEFT, 0, 0);
+  lv_obj_set_style_bg_color(toast_box, lv_color_hex(COL_BG), 0);
+  lv_obj_set_style_bg_opa(toast_box, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(toast_box, 0, 0);
+  lv_obj_set_style_radius(toast_box, 0, 0);
+  lv_obj_clear_flag(toast_box, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *a = lv_label_create(toast_box);
+  lv_obj_set_style_text_font(a, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_color(a, lv_color_hex(COL_DIM), 0);
+  lv_obj_set_style_text_align(a, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(a, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(a, LCD_W - 40);
+  lv_label_set_text(a, title);
+  lv_obj_align(a, LV_ALIGN_CENTER, 0, -36);
+  lv_obj_t *b = lv_label_create(toast_box);
+  lv_obj_set_style_text_font(b, &lv_font_montserrat_28, 0);
+  lv_obj_set_style_text_color(b, lv_color_hex(COL_TEXT), 0);
+  lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(b, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(b, LCD_W - 24);
+  lv_label_set_text(b, text);
+  lv_obj_align(b, LV_ALIGN_CENTER, 0, 24);
+  lv_obj_move_foreground(toast_box);
+  toast_timer = lv_timer_create(toast_cb, ms, nullptr);
 }
 
 void ui_update_status(const char *text) {

@@ -37,6 +37,7 @@
 #include "webconfig.h"
 #include "ringlog.h"
 #include "iot.h"
+#include "hist.h"
 
 // ------------------------- display driver ----------------------------
 Arduino_DataBus *bus = new Arduino_ESP32SPI(LCD_DC, LCD_CS, LCD_SCLK, LCD_MOSI, GFX_NOT_DEFINED /*MISO*/);
@@ -370,7 +371,10 @@ static void playReminderAudio() {
   if (!audio_play_file(currentSound ? currentSound : REMINDER_CHIME)) audio_chime();
 }
 
+static uint16_t alertRemId = 0;       // id of the reminder on screen (0 = none / a test)
 static void startAlert(const Rem &r, AlertKind kind, int dispMin) {
+  alertRemId = (kind == KIND_REMINDER) ? r.id : 0;
+  if (kind == KIND_REMINDER) hist_add(r.id, H_FIRED);   // the 15-day history
   backlight(true);                                    // wake the screen (Display-Off / Deep-Sleep modes)
   displayWakeUntil = millis() + DISPLAY_WAKE_SECONDS * 1000UL;
   if (kind != KIND_DEMO) noteSupersede();
@@ -468,8 +472,8 @@ static void serviceAlert() {
 
 // find the next reminder after the current minute-of-day and refresh the card
 static void refreshNext(const struct tm &now) {
-  if (g_scheduleCount == 0) { ui_update_next(nullptr, "--:--", "No reminders"); return; }
-  if (g_wakeupMode && !wakeTapped) { ui_update_next(nullptr, "--:--", "Tap to start"); return; }
+  if (g_scheduleCount == 0) { ui_update_next(nullptr, "--:--", "No reminders"); ui_update_last(""); return; }
+  if (g_wakeupMode && !wakeTapped) { ui_update_next(nullptr, "--:--", "Tap to start"); ui_update_last(""); return; }
   int nowMin = now.tm_hour * 60 + now.tm_min;
   int best = 0, bestDelta = 100000, bestMin = 0;
   for (int i = 0; i < g_scheduleCount; i++) {
@@ -480,6 +484,71 @@ static void refreshNext(const struct tm &now) {
   char t[12];
   fmt12(bestMin / 60, bestMin % 60, t, sizeof(t));
   ui_update_next(icon_home(g_schedule[best].icon), t, g_schedule[best].name);
+
+  // small grey line under it: when this reminder was last marked done with its button,
+  // or (no button, or never pressed) when its alarm last went off
+  const Rem &r = g_schedule[best];
+  char last[32] = "";
+  const char *word = "Done";
+  uint32_t ts = r.btn ? hist_last(r.id, H_DONE) : 0;
+  if (!ts) { ts = hist_last(r.id, H_FIRED); word = "Last"; }
+  if (ts) {
+    time_t tt = (time_t)ts; struct tm tl; localtime_r(&tt, &tl);
+    char t2[12]; fmt12(tl.tm_hour, tl.tm_min, t2, sizeof(t2));
+    if (tl.tm_yday == now.tm_yday && tl.tm_year == now.tm_year) snprintf(last, sizeof(last), "%s %s", word, t2);
+    else { char d[8]; strftime(d, sizeof(d), "%a", &tl); snprintf(last, sizeof(last), "%s %s %s", word, d, t2); }
+  }
+  ui_update_last(last);
+}
+
+// A remote button was pressed. A counter that uses it goes up by one; a reminder that uses
+// it as its "done" button gets the time recorded (and, if it is ringing, is dismissed).
+static void handleButtonPress(const uint8_t *mac) {
+  char m[13];
+  snprintf(m, sizeof(m), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  btn_heard(m);                                         // lets the web page's "Search" offer it
+  int b = btn_find(m);
+  Serial.printf("[button] %s %s\n", m, b < 0 ? "(not added yet)" : g_btns[b].name);
+  if (b < 0) return;
+  uint8_t slot = (uint8_t)(b + 1);
+  bool shown = false;
+  char line[40];
+
+  for (int i = 0; i < g_counterCount; i++) {
+    if (g_counters[i].btn != slot) continue;
+    hist_add(g_counters[i].id, H_COUNT);
+    snprintf(line, sizeof(line), "%d today", hist_count_since(g_counters[i].id, H_COUNT, hist_today_start()));
+    ui_toast(g_counters[i].name, line, 3000);
+    shown = true;
+  }
+
+  // "done": the reminder ringing now if it uses this button, else the one that rang most recently
+  bool ringingNow = ui_alert_active() && alertKind == KIND_REMINDER;
+  int pick = -1; uint32_t best = 0;
+  for (int i = 0; i < g_scheduleCount; i++) {
+    if (g_schedule[i].btn != slot) continue;
+    if (ringingNow && alertRemId == g_schedule[i].id) { pick = i; break; }
+    uint32_t f = hist_last(g_schedule[i].id, H_FIRED);
+    if (pick < 0 || f > best) { pick = i; best = f; }
+  }
+  if (pick >= 0) {
+    hist_add(g_schedule[pick].id, H_DONE);
+    if (ringingNow && alertRemId == g_schedule[pick].id) {
+      audio_stop(); ui_hide_alert();
+      missedCount = 0; ui_update_missed(0);
+    }
+    if (!shown) {
+      struct tm tn; time_t nowt = time(nullptr); localtime_r(&nowt, &tn);
+      char t2[12]; fmt12(tn.tm_hour, tn.tm_min, t2, sizeof(t2));
+      snprintf(line, sizeof(line), "Done %s", t2);
+      ui_toast(g_schedule[pick].name, line, 3000);
+      shown = true;
+    }
+  }
+  if (shown) {                                          // light the screen so the note is seen
+    backlight(true);
+    displayWakeUntil = millis() + DISPLAY_WAKE_SECONDS * 1000UL;
+  }
 }
 
 // -------------------------------- setup ------------------------------
@@ -570,6 +639,7 @@ void setup() {
   if (!LittleFS.exists("/images")) LittleFS.mkdir("/images");
   schedule_load();     // /config.json (web-edited) or the built-in default
   ui_set_theme(g_theme);   // home-screen layout chosen on the web page
+  hist_begin();        // 15-day history of alarms, "done" presses and counters
   ringlog_begin();     // last-100 doorbell ring history (shown on the web page)
 
   // On a real power-on (not a deep-sleep timer wake), show the config summary ~3s.
@@ -619,6 +689,7 @@ void loop() {
 #if ENABLE_DOORBELL
   if (espnow_ring_pending() && g_doorbellMode != 2) startDoorbell();   // mode 2 = doorbell switched off
 #endif
+  { uint8_t bm[6]; while (espnow_button_pending(bm)) handleButtonPress(bm); }   // remote "done" / counter buttons
   serviceAlert();
 
   // wake-up mode: tapping the "Awake?" prompt starts the day — the 1st reminder fires

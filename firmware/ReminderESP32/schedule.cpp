@@ -6,6 +6,7 @@
 #include "src/images/images.h"
 #include "ui.h"
 #include "iot.h"
+#include "hist.h"
 
 Rem   g_schedule[MAX_REM];
 int   g_scheduleCount = 0;
@@ -52,7 +53,28 @@ void layout_from_json(JsonVariant v) {
   }
 }
 
+// History entries are filed under an id, so a reminder keeps its history when the list is
+// reordered or another one is deleted. New items arrive with id 0 and get the next free one.
+void ids_fix() {
+  uint16_t mx = 0;
+  for (int i = 0; i < g_scheduleCount; i++) if (g_schedule[i].id > mx) mx = g_schedule[i].id;
+  for (int i = 0; i < g_counterCount; i++)  if (g_counters[i].id > mx) mx = g_counters[i].id;
+  for (int i = 0; i < g_scheduleCount; i++) {
+    bool bad = g_schedule[i].id == 0;
+    for (int j = 0; j < i && !bad; j++) bad = g_schedule[j].id == g_schedule[i].id;
+    if (bad) g_schedule[i].id = ++mx;
+  }
+  for (int i = 0; i < g_counterCount; i++) {
+    bool bad = g_counters[i].id == 0;
+    for (int j = 0; j < g_scheduleCount && !bad; j++) bad = g_schedule[j].id == g_counters[i].id;
+    for (int j = 0; j < i && !bad; j++) bad = g_counters[j].id == g_counters[i].id;
+    if (bad) g_counters[i].id = ++mx;
+  }
+}
+
 void rem_from_json(Rem &r, JsonObject o) {
+  r.id  = (uint16_t)clampi(o["id"] | 0, 0, 65535);
+  r.btn = (uint8_t)clampi(o["btn"] | 0, 0, MAX_BTNS);
   r.hour = clampi(o["h"] | 0, 0, 23); r.minute = clampi(o["m"] | 0, 0, 59);
   strncpy(r.name,  o["name"]  | "",     sizeof(r.name)  - 1); r.name[sizeof(r.name) - 1]   = 0;
   strncpy(r.sound, o["sound"] | "",     sizeof(r.sound) - 1); r.sound[sizeof(r.sound) - 1] = 0;
@@ -74,6 +96,7 @@ void rem_from_json(Rem &r, JsonObject o) {
 }
 
 void rem_to_json(const Rem &r, JsonObject o) {
+  o["id"] = r.id; o["btn"] = r.btn;
   o["h"] = r.hour; o["m"] = r.minute;
   o["name"] = r.name; o["sound"] = r.sound; o["icon"] = r.icon;
   o["rep"] = r.repeatMin; o["until"] = r.until; o["snd"] = r.snd; o["wait"] = r.wait; o["secs"] = r.showSecs; o["vol"] = r.vol;
@@ -165,6 +188,7 @@ const char *icon_keys() {
 
 static void setRem(int i, uint8_t h, uint8_t m, const char *name, const char *sound, const char *icon, uint32_t accent) {
   g_schedule[i].hour = h; g_schedule[i].minute = m; g_schedule[i].accent = accent;
+  g_schedule[i].id = (uint16_t)(i + 1); g_schedule[i].btn = 0;
   g_schedule[i].repeatMin = 0; g_schedule[i].until = -1; g_schedule[i].snd = SND_LOOP; g_schedule[i].wait = 1; g_schedule[i].showSecs = 0; g_schedule[i].vol = CHIME_VOLUME;
   g_schedule[i].bulbMask = 0; g_schedule[i].bulbAct = 0; g_schedule[i].bulbMin = 0;
   g_schedule[i].bulbMode = 0; g_schedule[i].bulbRGB = 0xFFB446; g_schedule[i].bulbTemp = 2700; g_schedule[i].bulbDim = 0;
@@ -236,7 +260,11 @@ void schedule_load() {
   layout_from_json(doc["layout"]);
   strncpy(g_hdrText, doc["hdr"] | "UP NEXT", sizeof(g_hdrText) - 1); g_hdrText[sizeof(g_hdrText) - 1] = 0;
 
+  btns_from_json(doc["btns"]);
+  counters_from_json(doc["counters"]);
+
   if (g_scheduleCount == 0) loadDefaults();
+  ids_fix();
   Serial.printf("[cfg] loaded %d reminders, %d power windows, ring=%ds, tapG=%.2f\n",
                 g_scheduleCount, g_powerCount, g_ringSecs, g_tapThreshold);
 }
@@ -270,6 +298,8 @@ bool schedule_save() {
   doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
   bulbs_to_json(doc["bulbs"].to<JsonArray>());
   doc["wizKey"] = g_wizKey;
+  btns_to_json(doc["btns"].to<JsonArray>());
+  counters_to_json(doc["counters"].to<JsonArray>());
 
   File f = LittleFS.open("/config.json", "w");
   if (!f) return false;

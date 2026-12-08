@@ -7,6 +7,7 @@
 #include "imu.h"
 #include "ringlog.h"
 #include "iot.h"
+#include "hist.h"
 #include <Arduino.h>
 #include <time.h>
 #include <WiFi.h>
@@ -111,6 +112,9 @@ input[type=file]{font-size:14px;padding:9px}
 .elbar input[type=number]{width:84px;flex:none;text-align:center}
 .elbar small{color:var(--dim);font-size:12px;margin-left:-4px}
 .elbar input[type=color]{width:48px;flex:none;padding:4px}
+/* history */
+.hd{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--dim);margin:14px 0 2px}.hd b{color:var(--fg)}
+.ok{color:var(--acc)}.dimb{color:var(--dim);font-weight:600}
 /* automation: bulbs */
 .bulb{padding:12px 0;border-top:1px solid var(--line)}.bulb:first-child{border-top:0;padding-top:0}
 .bh,.bf,.addr{display:flex;align-items:center;gap:10px}.bf{margin-top:8px}
@@ -148,6 +152,10 @@ input[type=file]{font-size:14px;padding:9px}
 
 <section class="page on" id=p0>
  <div id=rems></div>
+ <div class=sec>Counters</div>
+ <div id=cnts></div>
+ <button class="btn w" onclick=addCnt()>+ Add counter</button>
+ <p class=hint style="margin:8px 6px 0">A counter has no alarm. It only counts presses of its button &mdash; for example how many times the baby peed today.</p>
 </section>
 
 <section class=page id=p1>
@@ -270,6 +278,15 @@ input[type=file]{font-size:14px;padding:9px}
   <div class=addr><input id=bIp placeholder="192.168.1.60" inputmode=decimal aria-label="Bulb IP address"><button class=btn onclick=addBulbIp()>Add</button></div>
   <p class=hint>Use <b>On</b> / <b>Off</b> to check you have the right bulb, give it a name, then press <b>Save</b>. Colour, white and brightness act on the bulb straight away.</p>
  </div>
+ <div class=sec>Buttons</div>
+ <div class=card>
+  <div id=btns></div>
+  <button class="btn p w" style=margin-top:12px id=findB onclick=findBtn()>Search for a button</button>
+  <div id=heard style=margin-top:6px></div>
+  <label class=f>Or add one by its MAC address</label>
+  <div class=addr><input id=bMac placeholder="a1b2c3d4e5f6" autocapitalize=off autocomplete=off spellcheck=false aria-label="Button MAC address"><button class=btn onclick=addBtnMac()>Add</button></div>
+  <p class=hint>A button is a small battery ESP32 running the <b>AlfredButton</b> sketch. Press <b>Search</b>, then press the button: it shows up here to add. Then pick it in a reminder as its <b>Done button</b>, or in a counter.</p>
+ </div>
  <div class=sec>Signing key</div>
  <div class=card>
   <input id=wkey maxlength=32 placeholder="32 letters and digits, or leave empty" autocapitalize=off autocomplete=off spellcheck=false aria-label="WiZ signing key">
@@ -342,14 +359,29 @@ input[type=file]{font-size:14px;padding:9px}
   <input type=number id=eBmin min=0 max=1440 inputmode=numeric>
   <p class=hint id=eBulbH></p>
  </div>
+ <label class=f>Done button</label>
+ <select id=eBtn></select>
+ <p class=hint>Press that button when the task is done: Alfred saves the time and shows it under the next reminder on the display. Without a button the display shows when this alarm last went off.</p>
  <div class=acts><button class="btn d" onclick=delRem()>Delete</button><button class=btn onclick=testRem()>Test</button><button class="btn p" onclick=closeSheet()>Done</button></div>
  <p class=hint style=text-align:center>Test shows this reminder on the device right now, exactly as set above &mdash; no need to save first.</p>
+ <div class=sec>History &mdash; last 15 days</div>
+ <div id=eHist></div>
+</div>
+<div class=sheet id=csheet>
+ <div class=grab></div>
+ <h2>Counter</h2>
+ <label class=f>Name</label><input id=cName maxlength=23>
+ <label class=f>Button that counts</label><select id=cBtn></select>
+ <p class=hint id=cInfo></p>
+ <div class=acts><button class="btn d" onclick=delCnt()>Delete</button><button class=btn onclick=plusCnt()>+1 now</button><button class="btn p" onclick=closeSheet()>Done</button></div>
+ <div class=sec>History &mdash; last 15 days</div>
+ <div id=cHist></div>
 </div>
 <div class=toast id=toast></div>
 
 <script>
 const $=id=>document.getElementById(id);
-let S={reminders:[],power:[]},SOUNDS=[],ICONS=[],IMAGES=[],cur=-1,tab=0;
+let S={reminders:[],power:[],btns:[],counters:[],bulbs:[]},SOUNDS=[],ICONS=[],IMAGES=[],cur=-1,tab=0;
 const TITLES=['Reminders','Display','Power','Media','Device','Automation · IoT'];
 const MODES=['On','Display off','Deep sleep'];
 const REPS=[0,15,30,60,120,180,240,360];
@@ -378,11 +410,12 @@ function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60
   c+=`<span class="chip${r.rep?' a':''}">${repTxt(r.rep)}${!r.rep?'':r.until==-2?', forever':' until '+t12(r.until<0?1439:r.until).join(' ')}</span>`;
   c+=`<span class=chip>${['Keeps ringing','Rings once','Silent'][r.snd]}</span>`;
   if(!r.wait)c+=`<span class=chip>On screen ${r.secs<60?r.secs+' s':r.secs/60+' min'}</span>`;
+  if(r.lastDone)c+=`<span class="chip a">Done ${when(r.lastDone)}</span>`;else if(r.lastFire)c+=`<span class=chip>Last ${when(r.lastFire)}</span>`;
   if(r.bact&&r.bulbs)c+=`<span class="chip a">Bulb ${r.bact==1?'on':'off'}${r.bmin?' for '+r.bmin+' min':''}</span>`;
   return `<button class=rem onclick=openRem(${i})><div class=t>${t[0]}<small>${t[1]}</small></div><div class=b><div class=n>${esc(r.name||'Untitled')}</div><div class=chips>${c}</div></div><div class=chev>&rsaquo;</div></button>`}).join('')
   :'<div class=empty>No reminders yet.<br>Tap + to add your first one.</div>'}
 function addRem(){if(S.reminders.length>=24){toast('Limit is 24 reminders');return}
- S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1,secs:30,vol:S.volume,bulbs:0,bact:0,bmin:0,bmode:0,bcol:0xFFB446,btemp:2700,bdim:0});dirty();renderRems();openRem(S.reminders.length-1)}
+ S.reminders.push({h:8,m:0,name:'New reminder',sound:'',icon:'',rep:0,until:-1,snd:0,wait:1,secs:30,vol:S.volume,bulbs:0,bact:0,bmin:0,bmode:0,bcol:0xFFB446,btemp:2700,bdim:0,id:0,btn:0});dirty();renderRems();openRem(S.reminders.length-1)}
 function openRem(i){cur=i;let r=S.reminders[i];
  $('eName').value=r.name;$('eTime').value=pad(r.h)+':'+pad(r.m);
  $('eRep').value=REPS.includes(r.rep)?r.rep:-1;$('eCus').value=r.rep||45;
@@ -391,7 +424,8 @@ function openRem(i){cur=i;let r=S.reminders[i];
  $('eSound').innerHTML='<option value="">Default chime</option>'+SOUNDS.map(x=>`<option${x==sn?' selected':''}>${esc(x)}</option>`).join('');
  $('eIcon').innerHTML=`<option value="">No image (big text)</option>`+ICONS.map(x=>`<option${x==r.icon?' selected':''}>${esc(x)}</option>`).join('');
  $('eSecs').value=[10,20,30,60,120,180,300].reduce((a,b)=>Math.abs(b-r.secs)<Math.abs(a-r.secs)?b:a);
- $('eVol').value=r.vol;$('eBmin').value=r.bmin;$('eBtemp').value=r.btemp;$('eBcol').value=hex(r.bcol);$('eBdim').value=r.bdim;
+ $('eVol').value=r.vol;$('eBtn').innerHTML=btnOpts(r.btn);loadHist(r.id,$('eHist'),remHist);
+ $('eBmin').value=r.bmin;$('eBtemp').value=r.btemp;$('eBcol').value=hex(r.bcol);$('eBdim').value=r.bdim;
  sheetUI();$('shade').classList.add('on');$('sheet').classList.add('on')}
 function sheetUI(){let r=S.reminders[cur];if(!r)return;
  $('eRepX').style.display=r.rep?'':'none';$('eUntil').style.display=r.until==-2?'none':'';$('eCusW').style.visibility=$('eRep').value==-1?'':'hidden';
@@ -406,7 +440,7 @@ function sheetUI(){let r=S.reminders[cur];if(!r)return;
  $('eBminL').textContent='Turn '+(on?'off':'on')+' again after … minutes (0 = leave '+(on?'on':'off')+')';
  $('eBulbH').textContent=!r.bulbs?'Tap the bulbs this reminder should switch.':'When this reminder fires the chosen bulbs turn '+(on?'on':'off')+(r.bmin?', then '+(on?'off':'on')+' again '+r.bmin+' min later.':' and stay that way.')+' Test switches them now'+(r.bmin?' and back after 10 seconds.':'.')}
 function tbulb(i){let r=S.reminders[cur];if(r){r.bulbs^=1<<i;dirty();sheetUI()}}
-function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on');cur=-1;renderRems()}
+function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on');$('csheet').classList.remove('on');cur=-1;ccur=-1;renderRems();renderCnts()}
 async function testRem(){let r=S.reminders[cur];if(!r)return;try{await post('/api/test',r);
  toast(r.wait?'On the device now — tap it to dismiss':'On the device now for '+(r.secs<60?r.secs+' s':r.secs/60+' min'))}catch(e){toast('Could not reach the device')}}
 function delRem(){if(cur<0||!confirm('Delete this reminder?'))return;S.reminders.splice(cur,1);dirty();closeSheet()}
@@ -421,6 +455,7 @@ $('eSound').onchange=ed((r,v)=>r.sound=v?'/sounds/'+v:'');
 $('eIcon').onchange=ed((r,v)=>r.icon=v);
 $('eSecs').onchange=ed((r,v)=>r.secs=+v);
 $('eVol').oninput=ed((r,v)=>r.vol=+v);
+$('eBtn').onchange=ed((r,v)=>r.btn=+v);
 $('eBtemp').oninput=ed((r,v)=>r.btemp=+v);
 $('eBcol').oninput=ed((r,v)=>r.bcol=parseInt(v.slice(1),16));
 $('eBdim').oninput=ed((r,v)=>r.bdim=+v&&Math.max(10,+v));
@@ -444,10 +479,10 @@ function calTemp(){if(TRAW==null){toast('No reading from the device yet');return
 /* ---- screen designer: a live copy of the 240x280 device screen ---- */
 /* each element = [centre x, top y, size px, shown, colour]; screens: home theme 0, home theme 1, alert */
 const CW=0xFFFFFF,CD=0x6E7686,CA=0x5AC8FA;
-const DEF=[[[108,40,48,1,CW],[120,100,16,1,CD],[56,150,14,1,CD],[64,166,104,1,0],[172,190,20,1,CW],[180,220,16,1,CD],[120,122,16,1,CA]],
- [[72,252,20,1,CW],[168,256,14,1,CD],[120,40,14,1,CD],[120,112,104,1,0],[108,56,48,1,CW],[120,222,20,1,CW],[40,44,14,1,CA]],
- [[0,0,14,0,0],[0,0,14,0,0],[120,4,14,1,CD],[120,28,196,1,0],[120,226,20,1,CW],[120,252,16,1,CW],[0,0,14,0,0]]];
-const ELN=[['Current time','Date','Label','Event image','Event time','Event name','Temperature'],['','','Top label','Alert image','Alert time','Alert name']];
+const DEF=[[[108,40,48,1,CW],[120,100,16,1,CD],[56,150,14,1,CD],[64,166,104,1,0],[172,190,20,1,CW],[180,220,16,1,CD],[120,122,16,1,CA],[180,246,14,1,CD]],
+ [[72,252,20,1,CW],[168,256,14,1,CD],[120,40,14,1,CD],[120,112,104,1,0],[108,56,48,1,CW],[120,222,20,1,CW],[40,44,14,1,CA],[120,242,14,1,CD]],
+ [[0,0,14,0,0],[0,0,14,0,0],[120,4,14,1,CD],[120,28,196,1,0],[120,226,20,1,CW],[120,252,16,1,CW],[0,0,14,0,0],[0,0,14,0,0]]];
+const ELN=[['Current time','Date','Label','Event image','Event time','Event name','Temperature','Last done / last alarm'],['','','Top label','Alert image','Alert time','Alert name']];
 let view=0,sel=0,drag=null,K=1;
 const li=()=>view?2:(S.theme||0),lay=()=>S.layout[li()];
 const hex=c=>'#'+('00000'+(c>>>0).toString(16)).slice(-6);
@@ -459,7 +494,7 @@ function renderDev(){let L=lay(),h='';if(view&&(sel<2||sel>5))sel=3;
  const img=el(3,'ic',`width:${L[3][2]}px;height:${L[3][2]}px;border-radius:${Math.round(L[3][2]/5)}px`,'image');
  if(!view){h+='<div class=fx style="left:0;right:0;top:6px;text-align:center">192.168.1.20</div><div class=fx style="right:10px;top:8px;color:#6e7686">82%</div>';
   h+=el(0,'',tx(0),timeEl(L[0],'8:30','AM'))+el(1,'',tx(1),'Fri, 04 Dec')+el(2,'',tx(2)+';letter-spacing:3px',esc(S.hdr))+img;
-  h+=el(4,'',tx(4),timeEl(L[4],'10:30','AM'))+el(5,'',tx(5)+blk(5),'Breakfast')+el(6,'',tx(6),tempTxt()||'24.5°C');
+  h+=el(4,'',tx(4),timeEl(L[4],'10:30','AM'))+el(5,'',tx(5)+blk(5),'Breakfast')+el(6,'',tx(6),tempTxt()||'24.5°C')+el(7,'',tx(7),'Done 8:05 AM');
  }else{h+='<div class=fx style="inset:0;border:2px solid #f2c14e;border-radius:34px"></div>';
   h+=el(2,'',tx(2)+';letter-spacing:4px','REMINDER')+img+el(4,'',`font-size:${L[4][2]}px;color:#f2c14e`,'10:30 AM')+el(5,'',tx(5)+blk(5)+';white-space:normal','Breakfast')}
  $('dev').innerHTML=h;
@@ -541,6 +576,45 @@ async function upImg(){let f=$('img').files[0];if(!f){toast('Choose an image fir
   await fetch('/api/upload',{method:'POST',body:fd})}
  $('img').value='';await refreshFiles();toast('Image added: '+nm+'.bin')}
 
+/* ---- history (15 days, kept on the device) ---- */
+const dfmt=ts=>new Date(ts*1000).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+const tfmt=ts=>{let d=new Date(ts*1000);return t12(d.getHours()*60+d.getMinutes()).join(' ')};
+const when=ts=>(new Date(ts*1000).toDateString()==new Date().toDateString()?'':dfmt(ts)+', ')+tfmt(ts);
+function byDay(h){let o=[];h.forEach(e=>{let k=dfmt(e[0]);if(!o.length||o[o.length-1][0]!=k)o.push([k,[]]);o[o.length-1][1].push(e)});return o}
+const remHist=h=>h.length?byDay(h).map(d=>`<div class=hd>${d[0]}</div>`+d[1].map(e=>`<div class=li><span>${tfmt(e[0])}</span><b class=${e[1]==1?'ok':'dimb'}>${e[1]==1?'Done':'Alarm'}</b></div>`).join('')).join(''):'<p class=hint>Nothing recorded yet.</p>';
+const cntHist=h=>h.length?byDay(h).map(d=>`<div class=hd>${d[0]}<b>${d[1].length}</b></div><p class=hint style="margin:2px 0 8px">${d[1].map(e=>tfmt(e[0])).reverse().join(' · ')}</p>`).join(''):'<p class=hint>No presses recorded yet.</p>';
+async function loadHist(id,el,fmt){if(!id){el.innerHTML='<p class=hint>Press Save first — the history starts after that.</p>';return}
+ el.innerHTML='<p class=hint>Loading…</p>';try{let j=await(await fetch('/api/history?id='+id)).json();el.innerHTML=fmt(j.h||[])}catch(e){el.innerHTML='<p class=hint>Could not load the history.</p>'}}
+
+/* ---- counters: no alarm, just count presses of a button ---- */
+let ccur=-1;
+const btnOpts=v=>'<option value=0>No button</option>'+S.btns.map((b,i)=>`<option value=${i+1}${v==i+1?' selected':''}>${esc(b.name||'Button '+(i+1))}</option>`).join('');
+function renderCnts(){$('cnts').innerHTML=S.counters.length?S.counters.map((c,i)=>`<button class=rem onclick=openCnt(${i})><div class=t>${c.today||0}<small>TODAY</small></div><div class=b><div class=n>${esc(c.name||'Counter')}</div><div class=chips><span class="chip${c.btn&&S.btns[c.btn-1]?' a':''}">${c.btn&&S.btns[c.btn-1]?esc(S.btns[c.btn-1].name||'Button'):'No button yet'}</span>${c.last?`<span class=chip>Last ${when(c.last)}</span>`:''}</div></div><div class=chev>&rsaquo;</div></button>`).join(''):'<div class=empty style=padding:10px>No counters yet.</div>'}
+function addCnt(){if(S.counters.length>=8){toast('Limit is 8 counters');return}S.counters.push({id:0,name:'New counter',btn:0,today:0,last:0});dirty();renderCnts();openCnt(S.counters.length-1)}
+function openCnt(i){ccur=i;let c=S.counters[i];$('cName').value=c.name;$('cBtn').innerHTML=btnOpts(c.btn);cntUI();loadHist(c.id,$('cHist'),cntHist);$('shade').classList.add('on');$('csheet').classList.add('on')}
+function cntUI(){let c=S.counters[ccur];if(!c)return;$('cInfo').textContent=(S.btns.length?'':'Add a button on the Automation tab first. ')+'Every press of the button adds one. Today: '+(c.today||0)+'.'}
+$('cName').oninput=e=>{let c=S.counters[ccur];if(c){c.name=e.target.value;dirty()}};
+$('cBtn').onchange=e=>{let c=S.counters[ccur];if(c){c.btn=+e.target.value;dirty()}};
+function delCnt(){if(ccur<0||!confirm('Delete this counter?'))return;S.counters.splice(ccur,1);dirty();closeSheet()}
+async function plusCnt(){let c=S.counters[ccur];if(!c)return;if(!c.id){toast('Press Save first, then count');return}
+ try{let r=await post('/api/count',{id:c.id});if(!r.ok)throw 0;c.today=(c.today||0)+1;c.last=Date.now()/1000|0;cntUI();loadHist(c.id,$('cHist'),cntHist);toast('Counted')}catch(e){toast('Could not count — save first, and check the device is reachable')}}
+
+/* ---- buttons: battery ESP32s that send a press over ESP-NOW; a reminder / counter keeps 1 + the index here ---- */
+let HEARD=null,findT=null;
+function renderBtns(){$('btns').innerHTML=S.btns.length?S.btns.map((b,i)=>`<div class=bulb><div class=bh><input value="${esc(b.name)}" maxlength=19 aria-label="Button name" oninput="bnName(${i},this.value)"><button class=x onclick=delBtn(${i}) aria-label="Remove button">&#10005;</button></div><div class=bf><span>${esc(b.mac)}</span></div></div>`).join(''):'<div class=empty style=padding:8px>No buttons added yet.</div>';renderHeard()}
+function renderHeard(){if(HEARD==null){$('heard').innerHTML='';return}let N=HEARD.filter(h=>!S.btns.some(b=>b.mac==h.mac));
+ $('heard').innerHTML=N.length?N.map(h=>`<div class=li><span>Button ${esc(h.mac)} · pressed ${h.ago} s ago</span><button class="btn p" data-mac="${esc(h.mac)}" onclick="addBtn(this.dataset.mac)">Add</button></div>`).join(''):`<p class=hint>${findT?'Listening — press the button now.':'No new button heard. Press Search, then press the button.'}</p>`}
+function bnName(i,v){S.btns[i].name=v;dirty()}
+function addBtn(mac){mac=(mac||'').toLowerCase().replace(/[^0-9a-f]/g,'');if(mac.length!=12){toast('A MAC address has 12 characters, like a1b2c3d4e5f6');return}
+ if(S.btns.some(b=>b.mac==mac)){toast('That button is already in the list');return}if(S.btns.length>=8){toast('Limit is 8 buttons');return}
+ S.btns.push({name:'Button '+(S.btns.length+1),mac:mac});dirty();renderBtns();toast('Added — name it, then press Save')}
+function addBtnMac(){let v=$('bMac').value;$('bMac').value='';addBtn(v)}
+function delBtn(i){if(!confirm('Remove '+(S.btns[i].name||'this button')+'?'))return;S.btns.splice(i,1);
+ let fx=o=>{if(o.btn==i+1)o.btn=0;else if(o.btn>i+1)o.btn--};S.reminders.forEach(fx);S.counters.forEach(fx);dirty();renderBtns();renderCnts()}
+function findBtn(){if(findT)return;let n=0,b=$('findB');b.textContent='Listening — press the button…';HEARD=[];
+ findT=setInterval(async()=>{try{HEARD=(await(await fetch('/api/btn/heard')).json()).filter(h=>h.ago<60)}catch(e){}
+  if(++n>=30){clearInterval(findT);findT=null;b.textContent='Search for a button'}renderHeard()},1000);renderHeard()}
+
 /* ---- automation / IoT: WiZ bulbs. A reminder keeps its bulbs as a bit mask of this list ---- */
 let BST=[],FOUND=null,BCTL=[];
 const ctl=i=>BCTL[i]||(BCTL[i]={mode:0,col:0xFFB446,temp:2700,dim:100});
@@ -585,7 +659,8 @@ setInterval(async()=>{if(tab!=4||document.hidden)return;try{let j=await(await fe
 /* ---- load / save ---- */
 async function load(){let s=await(await fetch('/api/state')).json();TRAW=s.tempRaw==undefined?null:+s.tempRaw;
  SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
- S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30,vol:r.vol==undefined?90:r.vol,bulbs:r.bulbs||0,bact:r.bact||0,bmin:r.bmin||0,bmode:r.bmode||0,bcol:r.bcol==undefined?0xFFB446:r.bcol,btemp:r.btemp||2700,bdim:r.bdim||0})),
+ S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30,vol:r.vol==undefined?90:r.vol,bulbs:r.bulbs||0,bact:r.bact||0,bmin:r.bmin||0,bmode:r.bmode||0,bcol:r.bcol==undefined?0xFFB446:r.bcol,btemp:r.btemp||2700,bdim:r.bdim||0,id:r.id||0,btn:r.btn||0,lastFire:r.lastFire||0,lastDone:r.lastDone||0})),
+  btns:(s.btns||[]).map(b=>({name:b.name||'',mac:b.mac||''})),counters:(s.counters||[]).map(c=>({id:c.id||0,name:c.name||'',btn:c.btn||0,today:c.today||0,last:c.last||0})),
   wizKey:s.wizKey||'',bulbs:(s.bulbs||[]).map(b=>({name:b.name||'',ip:b.ip||'',mac:b.mac||''})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
   wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30,
@@ -593,8 +668,10 @@ async function load(){let s=await(await fetch('/api/state')).json();TRAW=s.tempR
   layout:DEF.map((d,t)=>d.map((e,i)=>{let v=s.layout&&s.layout[t]&&s.layout[t][i];return Array.isArray(v)&&v.length>=4?[v[0],v[1],v[2],v[3],v.length>4?v[4]:e[4]]:[...e]}))};
  $('ring').value=S.ringSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
  $('tap').value=S.tapG;$('tapv').textContent=(+S.tapG).toFixed(2)+' g';
- renderRems();renderDisp();renderWins();renderMedia();renderBulbs()}
-async function saveAll(){try{let r=await post('/api/save',S);if(!r.ok)throw 0;$('save').classList.remove('on');toast('Saved to the device')}catch(e){toast('Could not save — is the device reachable?')}}
+ renderRems();renderCnts();renderDisp();renderWins();renderMedia();renderBulbs();renderBtns()}
+/* new reminders / counters get their history number from the device when saved */
+async function syncIds(){try{let s=await(await fetch('/api/state')).json();(s.reminders||[]).forEach((r,i)=>{if(S.reminders[i])S.reminders[i].id=r.id});(s.counters||[]).forEach((c,i)=>{if(S.counters[i])S.counters[i].id=c.id})}catch(e){}}
+async function saveAll(){try{let r=await post('/api/save',S);if(!r.ok)throw 0;$('save').classList.remove('on');toast('Saved to the device');syncIds()}catch(e){toast('Could not save — is the device reachable?')}}
 load().catch(()=>toast('Could not reach the device'));
 </script></body></html>)HTML";
 
@@ -607,6 +684,9 @@ static void handleState() {
   for (int i = 0; i < g_scheduleCount; i++) {
     JsonObject o = rem.add<JsonObject>();
     rem_to_json(g_schedule[i], o);       // time, name, sound, icon, repeat, alert style
+    uint32_t lf = hist_last(g_schedule[i].id, H_FIRED), ld = hist_last(g_schedule[i].id, H_DONE);
+    if (lf) o["lastFire"] = lf;          // for the card: when it last rang / was last marked done
+    if (ld) o["lastDone"] = ld;
   }
   JsonArray snd = doc["sounds"].to<JsonArray>();
   File dir = LittleFS.open("/sounds");
@@ -640,6 +720,15 @@ static void handleState() {
   doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
   bulbs_to_json(doc["bulbs"].to<JsonArray>());
   doc["wizKey"] = g_wizKey;
+  btns_to_json(doc["btns"].to<JsonArray>());
+  JsonArray cn = doc["counters"].to<JsonArray>();
+  uint32_t day0 = hist_today_start();
+  for (int i = 0; i < g_counterCount; i++) {
+    JsonObject o = cn.add<JsonObject>();
+    o["id"] = g_counters[i].id; o["name"] = g_counters[i].name; o["btn"] = g_counters[i].btn;
+    o["today"] = hist_count_since(g_counters[i].id, H_COUNT, day0);
+    o["last"]  = hist_last(g_counters[i].id, H_COUNT);
+  }
   float traw = boardTempRaw();
   if (!isnan(traw)) doc["tempRaw"] = serialized(String(traw, 1));   // live board reading, before the offset
 
@@ -688,6 +777,10 @@ static void handleSave() {
   bulbs_from_json(doc["bulbs"]);
   if (doc["wizKey"].is<const char *>()) { strncpy(g_wizKey, doc["wizKey"] | "", sizeof(g_wizKey) - 1); g_wizKey[sizeof(g_wizKey) - 1] = 0; }
 
+  btns_from_json(doc["btns"]);
+  counters_from_json(doc["counters"]);
+  ids_fix();
+
   schedule_save();
   scheduleDirty = true;
   server.send(200, "text/plain", "ok");
@@ -729,6 +822,23 @@ static void handleIotSet() {                       // {ip, on, mode, col, temp, 
   BulbLook look = { (uint8_t)(doc["mode"] | 0), (uint32_t)(doc["col"] | 0L) & 0xFFFFFF, (uint16_t)(doc["temp"] | 2700), (uint8_t)(doc["dim"] | 0) };
   bool ok = iot_set_ip(doc["ip"] | "", doc["on"] | false, &look);
   server.send(ok ? 200 : 400, "text/plain", ok ? "ok" : "bad address");
+}
+
+// ---- history / buttons / counters (see hist.cpp) ----
+static void handleHistory() {                      // ?id=N -> {"h":[[epoch,type],...]} newest first
+  JsonDocument doc;
+  hist_json((uint16_t)server.arg("id").toInt(), doc["h"].to<JsonArray>(), 400);
+  sendJson(doc);
+}
+static void handleBtnHeard() { JsonDocument doc; btn_heard_json(doc.to<JsonArray>()); sendJson(doc); }
+static void handleCount() {                        // {id}: the counter sheet's "+1 now"
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain"))) { server.send(400, "text/plain", "bad json"); return; }
+  uint16_t id = (uint16_t)(doc["id"] | 0);
+  bool ok = false;
+  for (int i = 0; i < g_counterCount; i++) if (id && g_counters[i].id == id) ok = true;
+  if (ok) hist_add(id, H_COUNT);
+  server.send(ok ? 200 : 404, "text/plain", ok ? "ok" : "no such counter");
 }
 
 // last 100 doorbell rings, newest first, formatted in the device's local time
@@ -792,6 +902,9 @@ void webconfig_begin() {
   server.on("/api/iot/scan", HTTP_GET, handleIotScan);
   server.on("/api/iot/status", HTTP_GET, handleIotStatus);
   server.on("/api/iot/set", HTTP_POST, handleIotSet);
+  server.on("/api/history", HTTP_GET, handleHistory);
+  server.on("/api/btn/heard", HTTP_GET, handleBtnHeard);
+  server.on("/api/count", HTTP_POST, handleCount);
   server.on("/api/upload", HTTP_POST, []() { server.send(200, "text/plain", "ok"); }, handleUpload);
   server.begin();
   Serial.print("[web] config server at http://");

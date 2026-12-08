@@ -6,6 +6,8 @@
 #define MAX_REM 24
 
 struct Rem {
+  uint16_t id;           // stable number for the history log (0 = not given yet; see ids_fix)
+  uint8_t  btn;          // "done" button: 1 + index into g_btns (hist.h), 0 = none
   uint8_t  hour, minute;
   char     name[32];
   char     sound[44];    // "/sounds/x.wav" or "" (chime only)
@@ -63,6 +65,7 @@ void layout_from_json(JsonVariant v);   // missing / malformed entries keep thei
 
 int power_mode_now(int minutesOfDay);   // PowerMode active at that minute-of-day (PWR_ON if uncovered)
 
+void ids_fix();            // give every reminder and counter its own non-zero id
 void schedule_load();      // /config.json -> g_schedule (falls back to defaults)
 bool schedule_save();      // g_schedule -> /config.json
 
