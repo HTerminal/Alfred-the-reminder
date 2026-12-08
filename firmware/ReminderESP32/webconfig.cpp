@@ -267,6 +267,12 @@ input[type=file]{font-size:14px;padding:9px}
   <div class=addr><input id=bIp placeholder="192.168.1.60" inputmode=decimal aria-label="Bulb IP address"><button class=btn onclick=addBulbIp()>Add</button></div>
   <p class=hint>Use <b>On</b> / <b>Off</b> to check you have the right bulb, give it a name, then press <b>Save</b>.</p>
  </div>
+ <div class=sec>Signing key</div>
+ <div class=card>
+  <input id=wkey maxlength=32 placeholder="32 letters and digits, or leave empty" autocapitalize=off autocomplete=off spellcheck=false aria-label="WiZ signing key">
+  <p class=hint id=wkeyH></p>
+  <p class=hint>Only needed if a bulb shows <b>Refused</b>. Bulbs with newer software obey only signed commands. Either allow all local control in the WiZ app&rsquo;s security settings, or paste your home&rsquo;s <b>udp_signing_key</b> here (from the WiZ app&rsquo;s local-integration export) and press Save.</p>
+ </div>
  <div class=sec>Using them</div>
  <div class=card>
   <p class=hint style=margin:0>Open a reminder on the <b>Reminders</b> tab and look for <b>Smart bulbs</b>: choose Turn on or Turn off, pick which bulbs, and how many minutes later they switch back.</p>
@@ -522,10 +528,12 @@ async function upImg(){let f=$('img').files[0];if(!f){toast('Choose an image fir
 
 /* ---- automation / IoT: WiZ bulbs. A reminder keeps its bulbs as a bit mask of this list ---- */
 let BST=[],FOUND=null;
-function renderBulbs(){let B=S.bulbs;$('bulbs').innerHTML=B.length?B.map((b,i)=>{let s=BST[i]||{},t=s.online?(s.on==undefined?'Online':s.on?'On':'Off'):s.online===false?'Not answering':'';
+function renderBulbs(){let B=S.bulbs;$('bulbs').innerHTML=B.length?B.map((b,i)=>{let s=BST[i]||{},t=s.err==-32602?'Refused — needs the signing key below':s.err?'Refused — wrong signing key (or clock not set)':s.online?(s.on==undefined?'Online':s.on?'On':'Off'):s.online===false?'Not answering':'';
  return `<div class=bulb><div class=bh><i class="dot${s.online?s.on?' on':' off':''}"></i><input value="${esc(b.name)}" maxlength=19 aria-label="Bulb name" oninput="bname(${i},this.value)"><button class=x onclick=delBulb(${i}) aria-label="Remove bulb">&#10005;</button></div>
  <div class=bf><span>${esc(b.ip)}${t?' · '+t:''}</span><button class=btn onclick=bset(${i},1)>On</button><button class=btn onclick=bset(${i},0)>Off</button></div></div>`}).join(''):'<div class=empty style=padding:8px>No bulbs added yet.</div>';
- renderFound()}
+ renderFound();renderKey()}
+function renderKey(){let k=S.wizKey||'';if(document.activeElement!=$('wkey'))$('wkey').value=k;$('wkeyH').textContent=!k?'No key — commands are sent unsigned.':/^[0-9a-f]{32}$/i.test(k)?'Key looks right — commands will be signed.':'A key is exactly 32 characters, 0–9 and a–f. This one has '+k.length+'.'}
+$('wkey').oninput=e=>{S.wizKey=e.target.value.trim();dirty();renderKey()};
 function renderFound(){if(!FOUND){$('found').innerHTML='';return}
  let N=FOUND.filter(f=>!S.bulbs.some(b=>(b.mac&&b.mac==f.mac)||b.ip==f.ip));
  $('found').innerHTML=N.length?N.map(f=>`<div class=li><span>WiZ light at ${esc(f.ip)}</span><button class="btn p" data-ip="${esc(f.ip)}" data-mac="${esc(f.mac)}" onclick="addBulb(this.dataset.ip,this.dataset.mac)">Add</button></div>`).join('')
@@ -557,7 +565,7 @@ setInterval(async()=>{if(tab!=4||document.hidden)return;try{let j=await(await fe
 async function load(){let s=await(await fetch('/api/state')).json();TRAW=s.tempRaw==undefined?null:+s.tempRaw;
  SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
  S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30,vol:r.vol==undefined?90:r.vol,bulbs:r.bulbs||0,bact:r.bact||0,bmin:r.bmin||0})),
-  bulbs:(s.bulbs||[]).map(b=>({name:b.name||'',ip:b.ip||'',mac:b.mac||''})),
+  wizKey:s.wizKey||'',bulbs:(s.bulbs||[]).map(b=>({name:b.name||'',ip:b.ip||'',mac:b.mac||''})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
   wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30,
   hdr:s.hdr==undefined?'UP NEXT':s.hdr,volume:s.volume==undefined?90:s.volume,tempOfs:s.tempOfs||0,tempUnit:s.tempUnit||0,
@@ -610,6 +618,7 @@ static void handleState() {
   doc["hdr"] = g_hdrText;
   doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
   bulbs_to_json(doc["bulbs"].to<JsonArray>());
+  doc["wizKey"] = g_wizKey;
   float traw = boardTempRaw();
   if (!isnan(traw)) doc["tempRaw"] = serialized(String(traw, 1));   // live board reading, before the offset
 
@@ -656,6 +665,7 @@ static void handleSave() {
   if (doc["hdr"].is<const char *>()) { strncpy(g_hdrText, doc["hdr"] | "", sizeof(g_hdrText) - 1); g_hdrText[sizeof(g_hdrText) - 1] = 0; }
 
   bulbs_from_json(doc["bulbs"]);
+  if (doc["wizKey"].is<const char *>()) { strncpy(g_wizKey, doc["wizKey"] | "", sizeof(g_wizKey) - 1); g_wizKey[sizeof(g_wizKey) - 1] = 0; }
 
   schedule_save();
   scheduleDirty = true;

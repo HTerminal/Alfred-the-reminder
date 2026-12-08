@@ -15,6 +15,10 @@ struct Bulb {
 };
 extern Bulb g_bulbs[MAX_BULBS];
 extern int  g_bulbCount;
+// Newer WiZ firmware (1.38+) only obeys *signed* commands unless the WiZ app's security
+// setting allows all local control. The key is the home's "udp_signing_key" (32 hex digits)
+// from the WiZ app's local-integration export; "" = send unsigned.
+extern char g_wizKey[33];
 
 void bulbs_to_json(JsonArray a);        // [{name,ip,mac}]
 void bulbs_from_json(JsonVariant v);    // replaces the list (ignored unless it is an array)

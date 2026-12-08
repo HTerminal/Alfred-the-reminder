@@ -199,6 +199,7 @@ void schedule_load() {
   g_tempOffset = doc["tempOfs"] | 0.0f;
   g_tempUnit   = (doc["tempUnit"] | 0) ? 1 : 0;
   bulbs_from_json(doc["bulbs"]);
+  strncpy(g_wizKey, doc["wizKey"] | "", sizeof(g_wizKey) - 1); g_wizKey[sizeof(g_wizKey) - 1] = 0;
 
   g_scheduleCount = 0;
   for (JsonObject o : doc["reminders"].as<JsonArray>()) {
@@ -262,6 +263,7 @@ bool schedule_save() {
   doc["hdr"] = g_hdrText;
   doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
   bulbs_to_json(doc["bulbs"].to<JsonArray>());
+  doc["wizKey"] = g_wizKey;
 
   File f = LittleFS.open("/config.json", "w");
   if (!f) return false;

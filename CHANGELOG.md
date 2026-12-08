@@ -3,6 +3,15 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.6.1] — 2026-12-08
+
+### Fixed
+- **WiZ bulbs on newer firmware (1.38+) ignored On / Off.** These bulbs answer
+  status requests but refuse unsigned commands. The Automation tab now has a
+  **Signing key** field (the home's `udp_signing_key` from the WiZ app); with a
+  key set, commands are signed (HMAC-SHA256). A refused command is now shown on
+  the bulb's row instead of failing silently.
+
 ## [1.6.0] — 2026-12-08
 
 ### Added
@@ -206,6 +215,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.6.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.6.1
 [1.6.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.6.0
 [1.5.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.5.1
 [1.5.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.5.0

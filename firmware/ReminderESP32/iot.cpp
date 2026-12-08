@@ -9,9 +9,13 @@
 #include "schedule.h"
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <time.h>
+#include <mbedtls/md.h>
+#include <mbedtls/base64.h>
 
 Bulb g_bulbs[MAX_BULBS];
 int  g_bulbCount = 0;
+char g_wizKey[33] = "";
 
 struct BulbRt {
   uint8_t  tries;        // sends left for the queued command (0 = nothing queued)
@@ -23,6 +27,7 @@ struct BulbRt {
   uint32_t revertAt;
   int8_t   state;        // last reported state: -1 unknown, 0 off, 1 on
   uint32_t seen;         // millis() of the last answer (0 = never)
+  int16_t  err;          // error code of the last refused command (0 = none; -32602 unsigned, -32605 bad signature)
 };
 static BulbRt  rt[MAX_BULBS];
 static WiFiUDP udp;
@@ -93,9 +98,36 @@ static void sendTo(const IPAddress &ip, const char *msg) {
   udp.endPacket();
 }
 
+// g_wizKey (32 hex digits) -> 16 raw bytes; false when no usable key is set
+static bool keyBytes(uint8_t *out) {
+  if (strlen(g_wizKey) != 32) return false;
+  for (int i = 0; i < 16; i++) {
+    char h[3] = { g_wizKey[i * 2], g_wizKey[i * 2 + 1], 0 }, *end;
+    out[i] = (uint8_t)strtoul(h, &end, 16);
+    if (*end) return false;
+  }
+  return true;
+}
+
+// Signed form (firmware 1.38+): params gain "sigTs" (unix seconds, so the clock must be
+// right) and the message carries hmac = base64(HMAC-SHA256(key, compact params JSON)).
 static void sendState(const IPAddress &ip, bool on) {
-  sendTo(ip, on ? "{\"method\":\"setPilot\",\"params\":{\"state\":true}}"
-                : "{\"method\":\"setPilot\",\"params\":{\"state\":false}}");
+  uint8_t key[16];
+  if (!keyBytes(key)) {
+    sendTo(ip, on ? "{\"method\":\"setPilot\",\"params\":{\"state\":true}}"
+                  : "{\"method\":\"setPilot\",\"params\":{\"state\":false}}");
+    return;
+  }
+  char params[64];
+  snprintf(params, sizeof(params), "{\"state\":%s,\"sigTs\":%lu}", on ? "true" : "false", (unsigned long)time(nullptr));
+  uint8_t dig[32]; unsigned char b64[48]; size_t n = 0;
+  if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key, sizeof(key),
+                      (const unsigned char *)params, strlen(params), dig)) return;
+  if (mbedtls_base64_encode(b64, sizeof(b64) - 1, &n, dig, sizeof(dig))) return;
+  b64[n] = 0;
+  char msg[200];
+  snprintf(msg, sizeof(msg), "{\"method\":\"setPilot\",\"env\":\"pro\",\"params\":%s,\"hmac\":\"%s\"}", params, (const char *)b64);
+  sendTo(ip, msg);
 }
 
 // Read every waiting answer. Keeps each saved bulb's state / address fresh; when `found`
@@ -111,6 +143,14 @@ static void pump(JsonArray *found) {
     JsonDocument d;
     if (deserializeJson(d, buf)) continue;
     JsonObject res = d["result"];
+    JsonObject er  = d["error"];
+    if (!er.isNull()) {                                    // the bulb refused a command: stop retrying, tell the page why
+      for (int i = 0; i < g_bulbCount; i++) if (from == g_bulbs[i].ip) {
+        rt[i].err = (int16_t)(er["code"] | -1); rt[i].tries = 0; rt[i].seen = millis();
+        Serial.printf("[iot] %s refused: %d %s\n", g_bulbs[i].name, (int)rt[i].err, (const char *)(er["message"] | ""));
+      }
+      continue;
+    }
     if (res.isNull()) continue;                            // not an answer (e.g. a bulb's own broadcast)
     const char *mac = res["mac"] | "";
     const char *method = d["method"] | "";
@@ -122,7 +162,7 @@ static void pump(JsonArray *found) {
       Bulb &b = g_bulbs[idx]; BulbRt &r = rt[idx];
       r.seen = millis();
       if (res["state"].is<bool>()) r.state = res["state"].as<bool>() ? 1 : 0;
-      if (!strcmp(method, "setPilot") && (res["success"] | false)) { r.tries = 0; r.state = r.on ? 1 : 0; }
+      if (!strcmp(method, "setPilot") && (res["success"] | false)) { r.tries = 0; r.err = 0; r.state = r.on ? 1 : 0; }
       if (mac[0] && !b.mac[0]) { strncpy(b.mac, mac, sizeof(b.mac) - 1); b.mac[sizeof(b.mac) - 1] = 0; changed = true; }
       if (mac[0] && from != b.ip) {                        // same bulb, new address from the router
         strncpy(b.ip, from.c_str(), sizeof(b.ip) - 1); b.ip[sizeof(b.ip) - 1] = 0; changed = true;
@@ -144,6 +184,7 @@ static void pump(JsonArray *found) {
 
 static void queueCmd(int i, bool on) {
   BulbRt &r = rt[i];
+  r.err = 0;
   r.on = on; r.tries = SEND_TRIES; r.next = millis(); r.queuedAt = millis();
 }
 
@@ -224,6 +265,7 @@ void iot_status(JsonArray out) {
     bool online = rt[i].seen && (int32_t)(rt[i].seen - t0) >= 0;
     o["ip"] = g_bulbs[i].ip;
     o["online"] = online;
+    if (rt[i].err) o["err"] = rt[i].err;
     if (online && rt[i].state >= 0) o["on"] = rt[i].state == 1;
   }
 }
