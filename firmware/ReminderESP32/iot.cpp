@@ -27,6 +27,8 @@ struct BulbRt {
   uint32_t revertAt;
   int8_t   state;        // last reported state: -1 unknown, 0 off, 1 on
   uint32_t seen;         // millis() of the last answer (0 = never)
+  BulbLook look;         // colour / brightness that goes with a queued "on"
+  uint8_t  rDim; uint16_t rTemp; uint32_t rRgb; bool rIsRgb;   // what the bulb last reported
   int16_t  err;          // error code of the last refused command (0 = none; -32602 unsigned, -32605 bad signature)
 };
 static BulbRt  rt[MAX_BULBS];
@@ -111,21 +113,29 @@ static bool keyBytes(uint8_t *out) {
 
 // Signed form (firmware 1.38+): params gain "sigTs" (unix seconds, so the clock must be
 // right) and the message carries hmac = base64(HMAC-SHA256(key, compact params JSON)).
-static void sendState(const IPAddress &ip, bool on) {
+static void sendState(const IPAddress &ip, bool on, const BulbLook *lk) {
+  char params[128], msg[300];
+  int n = snprintf(params, sizeof(params), "{\"state\":%s", on ? "true" : "false");
+  if (on && lk) {                                          // colour / white / brightness ride along with "on"
+    if (lk->mode == 2 && (lk->rgb & 0xFFFFFF))
+      n += snprintf(params + n, sizeof(params) - n, ",\"r\":%u,\"g\":%u,\"b\":%u",
+                    (unsigned)((lk->rgb >> 16) & 255), (unsigned)((lk->rgb >> 8) & 255), (unsigned)(lk->rgb & 255));
+    else if (lk->mode == 1)
+      n += snprintf(params + n, sizeof(params) - n, ",\"temp\":%u", (unsigned)constrain(lk->temp, 2200, 6500));
+    if (lk->dim) n += snprintf(params + n, sizeof(params) - n, ",\"dimming\":%u", (unsigned)constrain(lk->dim, 10, 100));
+  }
   uint8_t key[16];
   if (!keyBytes(key)) {
-    sendTo(ip, on ? "{\"method\":\"setPilot\",\"params\":{\"state\":true}}"
-                  : "{\"method\":\"setPilot\",\"params\":{\"state\":false}}");
+    snprintf(msg, sizeof(msg), "{\"method\":\"setPilot\",\"params\":%s}}", params);
+    sendTo(ip, msg);
     return;
   }
-  char params[64];
-  snprintf(params, sizeof(params), "{\"state\":%s,\"sigTs\":%lu}", on ? "true" : "false", (unsigned long)time(nullptr));
-  uint8_t dig[32]; unsigned char b64[48]; size_t n = 0;
+  snprintf(params + n, sizeof(params) - n, ",\"sigTs\":%lu}", (unsigned long)time(nullptr));
+  uint8_t dig[32]; unsigned char b64[48]; size_t bn = 0;
   if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key, sizeof(key),
                       (const unsigned char *)params, strlen(params), dig)) return;
-  if (mbedtls_base64_encode(b64, sizeof(b64) - 1, &n, dig, sizeof(dig))) return;
-  b64[n] = 0;
-  char msg[200];
+  if (mbedtls_base64_encode(b64, sizeof(b64) - 1, &bn, dig, sizeof(dig))) return;
+  b64[bn] = 0;
   snprintf(msg, sizeof(msg), "{\"method\":\"setPilot\",\"env\":\"pro\",\"params\":%s,\"hmac\":\"%s\"}", params, (const char *)b64);
   sendTo(ip, msg);
 }
@@ -162,6 +172,12 @@ static void pump(JsonArray *found) {
       Bulb &b = g_bulbs[idx]; BulbRt &r = rt[idx];
       r.seen = millis();
       if (res["state"].is<bool>()) r.state = res["state"].as<bool>() ? 1 : 0;
+      if (res["dimming"].is<int>()) r.rDim = (uint8_t)res["dimming"].as<int>();
+      if (res["temp"].is<int>()) { r.rTemp = (uint16_t)res["temp"].as<int>(); r.rIsRgb = false; }
+      else if (res["r"].is<int>()) {
+        r.rRgb = ((uint32_t)(res["r"] | 0) << 16) | ((uint32_t)(res["g"] | 0) << 8) | (uint32_t)(res["b"] | 0);
+        r.rIsRgb = true;
+      }
       if (!strcmp(method, "setPilot") && (res["success"] | false)) { r.tries = 0; r.err = 0; r.state = r.on ? 1 : 0; }
       if (mac[0] && !b.mac[0]) { strncpy(b.mac, mac, sizeof(b.mac) - 1); b.mac[sizeof(b.mac) - 1] = 0; changed = true; }
       if (mac[0] && from != b.ip) {                        // same bulb, new address from the router
@@ -182,9 +198,10 @@ static void pump(JsonArray *found) {
   if (changed) schedule_save();                            // remember the learned MAC / new address
 }
 
-static void queueCmd(int i, bool on) {
+static void queueCmd(int i, bool on, const BulbLook *look = nullptr) {
   BulbRt &r = rt[i];
   r.err = 0;
+  if (look) r.look = *look; else memset(&r.look, 0, sizeof(r.look));
   r.on = on; r.tries = SEND_TRIES; r.next = millis(); r.queuedAt = millis();
 }
 
@@ -194,10 +211,10 @@ bool iot_busy() {
   return false;
 }
 
-void iot_trigger(uint16_t mask, bool on, uint32_t revertSecs) {
+void iot_trigger(uint16_t mask, bool on, uint32_t revertSecs, const BulbLook *look) {
   for (int i = 0; i < g_bulbCount; i++) {
     if (!(mask & (1u << i))) continue;
-    queueCmd(i, on);
+    queueCmd(i, on, look);
     rt[i].revertSet = revertSecs > 0;
     rt[i].revertOn  = !on;
     rt[i].revertAt  = millis() + revertSecs * 1000UL;
@@ -221,7 +238,7 @@ void iot_loop() {
     BulbRt &r = rt[i];
     if (!r.tries || (int32_t)(now - r.next) < 0) continue;
     IPAddress ip;
-    if (ip.fromString(g_bulbs[i].ip)) sendState(ip, r.on);
+    if (ip.fromString(g_bulbs[i].ip)) sendState(ip, r.on, &r.look);
     r.tries--; r.next = now + SEND_GAP_MS;
   }
   if (g_bulbCount && (lastSweep == 0 || now - lastSweep > SWEEP_MS)) {
@@ -230,16 +247,16 @@ void iot_loop() {
   }
 }
 
-bool iot_set_ip(const char *ipStr, bool on) {
+bool iot_set_ip(const char *ipStr, bool on, const BulbLook *look) {
   IPAddress ip;
   if (!netUp() || !ip.fromString(ipStr) || !onLan(ip)) return false;
-  sendState(ip, on);
+  sendState(ip, on, look);
   for (int i = 0; i < g_bulbCount; i++) if (!strcmp(g_bulbs[i].ip, ipStr)) {
-    queueCmd(i, on); rt[i].next = millis() + SEND_GAP_MS;  // saved bulb: keep retrying until it acks
+    queueCmd(i, on, look); rt[i].next = millis() + SEND_GAP_MS;  // saved bulb: keep retrying until it acks
     rt[i].revertSet = false;                               // a manual switch cancels a pending switch-back
     return true;
   }
-  delay(120); sendState(ip, on);                           // not saved yet: just send it twice
+  delay(120); sendState(ip, on, look);                           // not saved yet: just send it twice
   return true;
 }
 
@@ -267,5 +284,7 @@ void iot_status(JsonArray out) {
     o["online"] = online;
     if (rt[i].err) o["err"] = rt[i].err;
     if (online && rt[i].state >= 0) o["on"] = rt[i].state == 1;
+    if (online && rt[i].rDim) o["dim"] = rt[i].rDim;
+    if (online && rt[i].rIsRgb) o["col"] = rt[i].rRgb; else if (online && rt[i].rTemp) o["temp"] = rt[i].rTemp;
   }
 }

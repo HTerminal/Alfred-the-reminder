@@ -20,6 +20,10 @@ struct Rem {
   uint16_t bulbMask;     // smart bulbs this reminder switches (bit i = g_bulbs[i], see iot.h)
   uint8_t  bulbAct;      // 0 = leave the bulbs alone, 1 = turn them on, 2 = turn them off
   uint16_t bulbMin;      // switch them back after this many minutes (0 = leave them)
+  uint8_t  bulbMode;     // turning on: 0 = as the bulb was, 1 = white (bulbTemp), 2 = colour (bulbRGB)
+  uint32_t bulbRGB;      // 0xRRGGBB
+  uint16_t bulbTemp;     // kelvin, 2200..6500
+  uint8_t  bulbDim;      // brightness 10..100 %, 0 = as the bulb was
 };
 enum AlertSound { SND_LOOP, SND_ONCE, SND_SILENT };
 

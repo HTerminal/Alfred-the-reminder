@@ -67,6 +67,10 @@ void rem_from_json(Rem &r, JsonObject o) {
   r.bulbMask = (uint16_t)clampi(o["bulbs"] | 0, 0, 0xFFFF);
   r.bulbAct  = (uint8_t)clampi(o["bact"] | 0, 0, 2);
   r.bulbMin  = (uint16_t)clampi(o["bmin"] | 0, 0, 1440);
+  r.bulbMode = (uint8_t)clampi(o["bmode"] | 0, 0, 2);
+  r.bulbRGB  = (uint32_t)(o["bcol"] | 0xFFB446L) & 0xFFFFFF;
+  r.bulbTemp = (uint16_t)clampi(o["btemp"] | 2700, 2200, 6500);
+  r.bulbDim  = (uint8_t)clampi(o["bdim"] | 0, 0, 100);
 }
 
 void rem_to_json(const Rem &r, JsonObject o) {
@@ -74,6 +78,7 @@ void rem_to_json(const Rem &r, JsonObject o) {
   o["name"] = r.name; o["sound"] = r.sound; o["icon"] = r.icon;
   o["rep"] = r.repeatMin; o["until"] = r.until; o["snd"] = r.snd; o["wait"] = r.wait; o["secs"] = r.showSecs; o["vol"] = r.vol;
   o["bulbs"] = r.bulbMask; o["bact"] = r.bulbAct; o["bmin"] = r.bulbMin;
+  o["bmode"] = r.bulbMode; o["bcol"] = r.bulbRGB; o["btemp"] = r.bulbTemp; o["bdim"] = r.bulbDim;
 }
 
 // How long after its start time a repeating reminder keeps repeating (minutes).
@@ -162,6 +167,7 @@ static void setRem(int i, uint8_t h, uint8_t m, const char *name, const char *so
   g_schedule[i].hour = h; g_schedule[i].minute = m; g_schedule[i].accent = accent;
   g_schedule[i].repeatMin = 0; g_schedule[i].until = -1; g_schedule[i].snd = SND_LOOP; g_schedule[i].wait = 1; g_schedule[i].showSecs = 0; g_schedule[i].vol = CHIME_VOLUME;
   g_schedule[i].bulbMask = 0; g_schedule[i].bulbAct = 0; g_schedule[i].bulbMin = 0;
+  g_schedule[i].bulbMode = 0; g_schedule[i].bulbRGB = 0xFFB446; g_schedule[i].bulbTemp = 2700; g_schedule[i].bulbDim = 0;
   strncpy(g_schedule[i].name,  name,  sizeof(g_schedule[i].name)  - 1); g_schedule[i].name[sizeof(g_schedule[i].name) - 1]   = 0;
   strncpy(g_schedule[i].sound, sound, sizeof(g_schedule[i].sound) - 1); g_schedule[i].sound[sizeof(g_schedule[i].sound) - 1] = 0;
   strncpy(g_schedule[i].icon,  icon,  sizeof(g_schedule[i].icon)  - 1); g_schedule[i].icon[sizeof(g_schedule[i].icon) - 1]   = 0;

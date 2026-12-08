@@ -391,8 +391,10 @@ static void startAlert(const Rem &r, AlertKind kind, int dispMin) {
   lastChime = millis();
   // smart bulbs: switch them with the reminder, and back again after its delay.
   // The editor's Test switches back after 10 s so both halves can be seen straight away.
-  if ((kind == KIND_REMINDER || kind == KIND_TEST) && r.bulbAct && r.bulbMask)
-    iot_trigger(r.bulbMask, r.bulbAct == 1, kind == KIND_TEST ? (r.bulbMin ? 10 : 0) : (uint32_t)r.bulbMin * 60);
+  if ((kind == KIND_REMINDER || kind == KIND_TEST) && r.bulbAct && r.bulbMask) {
+    BulbLook look = { r.bulbMode, r.bulbRGB, r.bulbTemp, r.bulbDim };   // colour / brightness they come on with
+    iot_trigger(r.bulbMask, r.bulbAct == 1, kind == KIND_TEST ? (r.bulbMin ? 10 : 0) : (uint32_t)r.bulbMin * 60, &look);
+  }
 }
 
 static void startDoorbell() {

@@ -13,6 +13,13 @@ struct Bulb {
   char ip[16];                 // last known address (follows the bulb by MAC if DHCP moves it)
   char mac[13];                // 12 hex digits, "" until the bulb has answered once
 };
+// How a bulb should look when it is switched on.
+struct BulbLook {
+  uint8_t  mode;               // 0 = as it was last, 1 = white (temp), 2 = colour (rgb)
+  uint32_t rgb;                // 0xRRGGBB
+  uint16_t temp;               // white temperature in kelvin, 2200 (warm) .. 6500 (cool)
+  uint8_t  dim;                // brightness 10..100 %, 0 = as it was last
+};
 extern Bulb g_bulbs[MAX_BULBS];
 extern int  g_bulbCount;
 // Newer WiZ firmware (1.38+) only obeys *signed* commands unless the WiZ app's security
@@ -27,8 +34,9 @@ void iot_loop();                        // call every loop: sends queued command
 bool iot_busy();                        // a command is waiting to go out (keep Wi-Fi up / don't nap)
 
 // A reminder fired: switch every bulb in `mask` on/off now; revertSecs > 0 switches them back afterwards.
-void iot_trigger(uint16_t mask, bool on, uint32_t revertSecs);
+// `look` (may be null) sets the colour / brightness the bulbs come on with.
+void iot_trigger(uint16_t mask, bool on, uint32_t revertSecs, const BulbLook *look);
 
-bool iot_set_ip(const char *ip, bool on);   // web page On/Off buttons; false = bad or off-network address
+bool iot_set_ip(const char *ip, bool on, const BulbLook *look);   // web page controls; false = bad or off-network address
 void iot_scan(JsonArray out);               // ~1.3 s broadcast discovery -> [{ip,mac,on}]
-void iot_status(JsonArray out);             // ~0.5 s poll of the saved bulbs -> [{online,on}]
+void iot_status(JsonArray out);             // ~0.5 s poll of the saved bulbs -> [{ip,online,on,dim,col|temp}]

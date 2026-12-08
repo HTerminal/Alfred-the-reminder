@@ -3,6 +3,15 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] — 2026-12-08
+
+### Added
+- **Bulb colour and brightness.** Each bulb on the Automation tab has a colour
+  picker, a warm-to-cool white slider and a brightness slider that act on the
+  bulb straight away, and show what the bulb currently reports.
+- **Reminders choose how the light comes on**: as it was, white (warm to cool)
+  or a colour, plus a brightness.
+
 ## [1.6.1] — 2026-12-08
 
 ### Fixed
@@ -215,6 +224,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.7.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.7.0
 [1.6.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.6.1
 [1.6.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.6.0
 [1.5.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.5.1
