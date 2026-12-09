@@ -24,7 +24,7 @@ so it never drifts and survives power cuts — and keeps working with **no Wi‑
 - **App‑style web page** — bottom tabs, cards and a Save bar; made for a phone, fine on a laptop. Nothing to reflash.
 - **Screen designer** — a live copy of the device screen: drag the clock, date, image, event and temperature anywhere, set any size and colour, or hide them. Two home themes plus the alert screen.
 - **Any audio file** — upload MP3/WAV/M4A/OGG; the browser converts it to the device's format.
-- **Temperature on screen** — from the board's sensor, with a one‑tap calibration.
+- **Temperature on screen** — from the board's sensor with a one‑tap calibration, or real room temperature and humidity from a wireless **ESP‑01S + DHT11** sensor. See [Room sensor](#-room-sensor-esp01s--dht11).
 - **Self‑setting clock** — NTP over Wi‑Fi + onboard **PCF85063 RTC** backup. Boots and runs from the RTC even with no Wi‑Fi.
 - **Wireless doorbell** — a separate battery button broadcasts a “ring” over **ESP‑NOW**; the display shows a wiggling bell + a doorbell sound.
 - **Sleep schedule** — per‑time‑of‑day windows: **On / Display‑off / Deep‑sleep** to save battery.
@@ -288,6 +288,27 @@ the scheduled *Deep sleep* power mode.
 
 ---
 
+## 🌡️ Room sensor (ESP‑01S + DHT11)
+
+The board's own sensor reads the warm circuit board, not the room. A cheap
+**ESP‑01S on a DHT11 module** gives Alfred the real room temperature and humidity.
+
+- Firmware: `firmware/AlfredSensor/AlfredSensor.ino` (DHT11 data on **GPIO2**, as on
+  the usual ESP‑01S DHT11 board; no library needed).
+- Build and flash with arduino‑cli (ESP8266 core, the ESP‑01S in programming mode):
+  ```bat
+  arduino-cli compile --fqbn esp8266:esp8266:generic firmware\AlfredSensor
+  arduino-cli upload  --fqbn esp8266:esp8266:generic -p COM8 firmware\AlfredSensor
+  ```
+- Plug the ESP‑01S into the DHT11 board and power it. It broadcasts a reading over
+  ESP‑NOW every 30 seconds — no Wi‑Fi password, no pairing.
+- Alfred uses it automatically. On the web page, **Automation → Room sensor** lists
+  the sensors heard and lets you choose the source (automatic, board only, or one
+  sensor) and whether to show humidity. If the sensor goes quiet for 5 minutes the
+  display falls back to the board sensor.
+
+---
+
 ## 🔔 Doorbell system (ESP‑NOW)
 
 A **second ESP** acts as a wireless doorbell button. When pressed it broadcasts a tiny
@@ -361,6 +382,7 @@ reinderesp/
    │  ├─ partitions.csv          ← 16 MB layout (3 MB app + LittleFS)
    │  └─ src/es8311/  src/images/
    ├─ DoorbellButton/            ← the wireless doorbell BUTTON firmware (2nd ESP)
+   ├─ AlfredSensor/              ← the ESP-01S + DHT11 room sensor firmware
    ├─ AlfredButton/              ← the battery "done" / counter BUTTON firmware
    ├─ data/sounds/               ← default reminder/ring WAVs (LittleFS)
    ├─ assets/                    ← icon-generation scripts + source PNGs

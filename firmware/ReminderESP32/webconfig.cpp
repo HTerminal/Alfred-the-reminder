@@ -8,6 +8,7 @@
 #include "ringlog.h"
 #include "iot.h"
 #include "hist.h"
+#include "espnow.h"
 #include <Arduino.h>
 #include <time.h>
 #include <WiFi.h>
@@ -287,6 +288,15 @@ input[type=file]{font-size:14px;padding:9px}
   <div class=addr><input id=bMac placeholder="a1b2c3d4e5f6" autocapitalize=off autocomplete=off spellcheck=false aria-label="Button MAC address"><button class=btn onclick=addBtnMac()>Add</button></div>
   <p class=hint>A button is a small battery ESP32 running the <b>AlfredButton</b> sketch. Press <b>Search</b>, then press the button: it shows up here to add. Then pick it in a reminder as its <b>Done button</b>, or in a counter.</p>
  </div>
+ <div class=sec>Room sensor</div>
+ <div class=card>
+  <div id=sens></div>
+  <label class=f>Temperature shown on the display</label>
+  <select id=tsrc></select>
+  <div class=sw style=margin-top:12px><div class=l><b>Show humidity</b><span>Adds the room sensor&rsquo;s humidity after the temperature.</span></div><button class=tg id=shum aria-label="Show humidity"></button></div>
+  <button class="btn w" style=margin-top:12px onclick=loadSens()>Search for sensors</button>
+  <p class=hint>A room sensor is an ESP-01S with a DHT11 running the <b>AlfredSensor</b> sketch. It sends a reading every 30 seconds; power it and it appears here by itself. If it stops for 5 minutes the display goes back to the board sensor.</p>
+ </div>
  <div class=sec>Signing key</div>
  <div class=card>
   <input id=wkey maxlength=32 placeholder="32 letters and digits, or leave empty" autocapitalize=off autocomplete=off spellcheck=false aria-label="WiZ signing key">
@@ -401,7 +411,7 @@ function segOn(el,cb){el.onclick=e=>{let b=e.target.closest('button');if(!b)retu
 [...$('tabs').children].forEach((b,i)=>b.onclick=()=>{tab=i;
  [...$('tabs').children].forEach((x,j)=>x.classList.toggle('on',i==j));
  for(let j=0;j<6;j++)$('p'+j).classList.toggle('on',i==j);
- $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==1)fitDev();if(i==4)loadRings();if(i==5)bulbStatus()});
+ $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==1)fitDev();if(i==4)loadRings();if(i==5){bulbStatus();loadSens()}});
 
 /* ---- reminders ---- */
 function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60+R[a].m-R[b].h*60-R[b].m);
@@ -469,9 +479,12 @@ $('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();s
 function setTheme(t){S.theme=t;dirty();renderDisp()}
 /* ---- temperature: board sensor + a correction the user calibrates once ---- */
 let TRAW=null;
-function tempTxt(){if(TRAW==null)return '';let c=TRAW+(S.tempOfs||0);return S.tempUnit?Math.round(c*9/5+32)+'°F':c.toFixed(1)+'°C'}
+let SENS=[];
+function curSens(){let m=S.tempSensor;if(m=='board')return null;let f=SENS.filter(x=>x.ago<300);return (m?f.find(x=>x.mac==m):f.sort((a,b)=>a.ago-b.ago)[0])||null}
+function tempTxt(){let cs=curSens();if(cs)return (S.tempUnit?Math.round(cs.t*9/5+32)+'°F':cs.t.toFixed(1)+'°C')+(S.showHum?'  '+Math.round(cs.h)+'%':'');
+ if(TRAW==null)return '';let c=TRAW+(S.tempOfs||0);return S.tempUnit?Math.round(c*9/5+32)+'°F':c.toFixed(1)+'°C'}
 function renderTemp(){seg($('tunit'),S.tempUnit||0);if(document.activeElement!=$('tofs'))$('tofs').value=S.tempOfs||0;
- $('tnow').textContent=TRAW==null?'No reading from the device yet.':'Board sensor reads '+TRAW.toFixed(1)+'°C now · the display shows '+tempTxt()}
+ $('tnow').textContent=curSens()?'Using the room sensor — the display shows '+tempTxt()+'. The correction below only applies to the board sensor.':TRAW==null?'No reading from the device yet.':'Board sensor reads '+TRAW.toFixed(1)+'°C now · the display shows '+tempTxt()}
 function calTemp(){if(TRAW==null){toast('No reading from the device yet');return}
  let v=parseFloat(prompt('What is the real room temperature right now, in °C?'));if(isNaN(v))return;
  S.tempOfs=Math.max(-30,Math.min(30,Math.round((v-TRAW)*10)/10));dirty();renderTemp();renderDev()}
@@ -615,6 +628,15 @@ function findBtn(){if(findT)return;let n=0,b=$('findB');b.textContent='Listening
  findT=setInterval(async()=>{try{HEARD=(await(await fetch('/api/btn/heard')).json()).filter(h=>h.ago<60)}catch(e){}
   if(++n>=30){clearInterval(findT);findT=null;b.textContent='Search for a button'}renderHeard()},1000);renderHeard()}
 
+/* ---- room sensors (ESP-01S + DHT11 over ESP-NOW) ---- */
+function renderSens(){$('sens').innerHTML=SENS.length?SENS.map(x=>`<div class=li><span>Sensor ${esc(x.mac)}<br><small style=color:var(--dim)>${x.ago<300?'heard '+x.ago+' s ago':'silent for '+Math.round(x.ago/60)+' min'}</small></span><b>${x.t.toFixed(1)}°C · ${Math.round(x.h)}%</b></div>`).join(''):'<div class=empty style=padding:8px>No sensor heard yet.</div>';
+ let m=S.tempSensor||'',o=[['','Automatic — room sensor if there is one'],['board','Board sensor only']].concat(SENS.map(x=>[x.mac,'Sensor '+x.mac]));
+ if(m&&!o.some(x=>x[0]==m))o.push([m,'Sensor '+m+' (not heard)']);
+ $('tsrc').innerHTML=o.map(x=>`<option value="${esc(x[0])}"${x[0]==m?' selected':''}>${esc(x[1])}</option>`).join('');$('shum').classList.toggle('on',!!S.showHum)}
+$('tsrc').onchange=e=>{S.tempSensor=e.target.value;dirty();renderSens();renderTemp();renderDev()};
+$('shum').onclick=()=>{S.showHum=S.showHum?0:1;dirty();renderSens();renderTemp();renderDev()};
+async function loadSens(){try{SENS=await(await fetch('/api/sensors')).json()}catch(e){}renderSens();renderTemp();renderDev()}
+
 /* ---- automation / IoT: WiZ bulbs. A reminder keeps its bulbs as a bit mask of this list ---- */
 let BST=[],FOUND=null,BCTL=[];
 const ctl=i=>BCTL[i]||(BCTL[i]={mode:0,col:0xFFB446,temp:2700,dim:100});
@@ -657,18 +679,18 @@ async function loadRings(){try{let r=await(await fetch('/api/ringlog')).json(),R
 setInterval(async()=>{if(tab!=4||document.hidden)return;try{let j=await(await fetch('/api/jerk')).json();$('jerk').textContent=j.jerk.toFixed(2)}catch(e){}},500);
 
 /* ---- load / save ---- */
-async function load(){let s=await(await fetch('/api/state')).json();TRAW=s.tempRaw==undefined?null:+s.tempRaw;
+async function load(){let s=await(await fetch('/api/state')).json();SENS=s.sensors||[];TRAW=s.tempRaw==undefined?null:+s.tempRaw;
  SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
  S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30,vol:r.vol==undefined?90:r.vol,bulbs:r.bulbs||0,bact:r.bact||0,bmin:r.bmin||0,bmode:r.bmode||0,bcol:r.bcol==undefined?0xFFB446:r.bcol,btemp:r.btemp||2700,bdim:r.bdim||0,id:r.id||0,btn:r.btn||0,lastFire:r.lastFire||0,lastDone:r.lastDone||0})),
   btns:(s.btns||[]).map(b=>({name:b.name||'',mac:b.mac||''})),counters:(s.counters||[]).map(c=>({id:c.id||0,name:c.name||'',btn:c.btn||0,today:c.today||0,last:c.last||0})),
-  wizKey:s.wizKey||'',bulbs:(s.bulbs||[]).map(b=>({name:b.name||'',ip:b.ip||'',mac:b.mac||''})),
+  tempSensor:s.tempSensor||'',showHum:s.showHum==undefined?1:s.showHum,wizKey:s.wizKey||'',bulbs:(s.bulbs||[]).map(b=>({name:b.name||'',ip:b.ip||'',mac:b.mac||''})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
   wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30,
   hdr:s.hdr==undefined?'UP NEXT':s.hdr,volume:s.volume==undefined?90:s.volume,tempOfs:s.tempOfs||0,tempUnit:s.tempUnit||0,
   layout:DEF.map((d,t)=>d.map((e,i)=>{let v=s.layout&&s.layout[t]&&s.layout[t][i];return Array.isArray(v)&&v.length>=4?[v[0],v[1],v[2],v[3],v.length>4?v[4]:e[4]]:[...e]}))};
  $('ring').value=S.ringSecs;$('boff').value=S.battOff;$('bdeep').value=S.battDeep;$('wifi').value=S.wifiMode;
  $('tap').value=S.tapG;$('tapv').textContent=(+S.tapG).toFixed(2)+' g';
- renderRems();renderCnts();renderDisp();renderWins();renderMedia();renderBulbs();renderBtns()}
+ renderSens();renderRems();renderCnts();renderDisp();renderWins();renderMedia();renderBulbs();renderBtns()}
 /* new reminders / counters get their history number from the device when saved */
 async function syncIds(){try{let s=await(await fetch('/api/state')).json();(s.reminders||[]).forEach((r,i)=>{if(S.reminders[i])S.reminders[i].id=r.id});(s.counters||[]).forEach((c,i)=>{if(S.counters[i])S.counters[i].id=c.id})}catch(e){}}
 async function saveAll(){try{let r=await post('/api/save',S);if(!r.ok)throw 0;$('save').classList.remove('on');toast('Saved to the device');syncIds()}catch(e){toast('Could not save — is the device reachable?')}}
@@ -676,6 +698,22 @@ load().catch(()=>toast('Could not reach the device'));
 </script></body></html>)HTML";
 
 // ------------------------------ handlers ------------------------------
+// room sensors heard over ESP-NOW: [{mac, t (C), h (%), ago (s)}]
+static void sensorsJson(JsonArray a) {
+  SensorReading s[MAX_SENSORS];
+  int n = espnow_sensors(s, MAX_SENSORS);
+  for (int i = 0; i < n; i++) {
+    char m[13];
+    snprintf(m, sizeof(m), "%02x%02x%02x%02x%02x%02x", s[i].mac[0], s[i].mac[1], s[i].mac[2], s[i].mac[3], s[i].mac[4], s[i].mac[5]);
+    JsonObject o = a.add<JsonObject>();
+    o["mac"] = m; o["t"] = s[i].t10 / 10.0f; o["h"] = s[i].h10 / 10.0f; o["ago"] = (millis() - s[i].at) / 1000;
+  }
+}
+static void handleSensors() {
+  JsonDocument doc; sensorsJson(doc.to<JsonArray>());
+  String out; serializeJson(doc, out); server.send(200, "application/json", out);
+}
+
 static void handleRoot() { server.send_P(200, "text/html; charset=utf-8", PAGE); }
 
 static void handleState() {
@@ -720,6 +758,8 @@ static void handleState() {
   doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
   bulbs_to_json(doc["bulbs"].to<JsonArray>());
   doc["wizKey"] = g_wizKey;
+  doc["tempSensor"] = g_tempSensor; doc["showHum"] = g_showHum;
+  sensorsJson(doc["sensors"].to<JsonArray>());
   btns_to_json(doc["btns"].to<JsonArray>());
   JsonArray cn = doc["counters"].to<JsonArray>();
   uint32_t day0 = hist_today_start();
@@ -777,6 +817,8 @@ static void handleSave() {
   bulbs_from_json(doc["bulbs"]);
   if (doc["wizKey"].is<const char *>()) { strncpy(g_wizKey, doc["wizKey"] | "", sizeof(g_wizKey) - 1); g_wizKey[sizeof(g_wizKey) - 1] = 0; }
 
+  if (doc["tempSensor"].is<const char *>()) { strncpy(g_tempSensor, doc["tempSensor"] | "", sizeof(g_tempSensor) - 1); g_tempSensor[sizeof(g_tempSensor) - 1] = 0; }
+  if (!doc["showHum"].isNull()) g_showHum = doc["showHum"].as<int>() ? 1 : 0;
   btns_from_json(doc["btns"]);
   counters_from_json(doc["counters"]);
   ids_fix();
@@ -905,6 +947,7 @@ void webconfig_begin() {
   server.on("/api/history", HTTP_GET, handleHistory);
   server.on("/api/btn/heard", HTTP_GET, handleBtnHeard);
   server.on("/api/count", HTTP_POST, handleCount);
+  server.on("/api/sensors", HTTP_GET, handleSensors);
   server.on("/api/upload", HTTP_POST, []() { server.send(200, "text/plain", "ok"); }, handleUpload);
   server.begin();
   Serial.print("[web] config server at http://");

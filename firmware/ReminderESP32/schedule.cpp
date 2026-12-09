@@ -25,6 +25,8 @@ int      g_autoHideSecs  = 30;    // auto-hide time for reminders that don't wai
 int      g_volume        = CHIME_VOLUME;   // doorbell / default volume
 float    g_tempOffset    = 0.0f;  // calibration: room temperature minus the board sensor's reading
 int      g_tempUnit      = 0;     // 0 = C, 1 = F
+char     g_tempSensor[13] = "";   // "" = automatic, "board", or a room sensor's MAC
+int      g_showHum       = 1;
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -228,6 +230,8 @@ void schedule_load() {
   g_volume     = clampi(doc["volume"] | CHIME_VOLUME, 0, 100);   // before the reminders: it is their default
   g_tempOffset = doc["tempOfs"] | 0.0f;
   g_tempUnit   = (doc["tempUnit"] | 0) ? 1 : 0;
+  strncpy(g_tempSensor, doc["tempSensor"] | "", sizeof(g_tempSensor) - 1); g_tempSensor[sizeof(g_tempSensor) - 1] = 0;
+  g_showHum    = (doc["showHum"] | 1) ? 1 : 0;
   bulbs_from_json(doc["bulbs"]);
   strncpy(g_wizKey, doc["wizKey"] | "", sizeof(g_wizKey) - 1); g_wizKey[sizeof(g_wizKey) - 1] = 0;
 
@@ -298,6 +302,7 @@ bool schedule_save() {
   doc["volume"] = g_volume; doc["tempOfs"] = g_tempOffset; doc["tempUnit"] = g_tempUnit;
   bulbs_to_json(doc["bulbs"].to<JsonArray>());
   doc["wizKey"] = g_wizKey;
+  doc["tempSensor"] = g_tempSensor; doc["showHum"] = g_showHum;
   btns_to_json(doc["btns"].to<JsonArray>());
   counters_to_json(doc["counters"].to<JsonArray>());
 

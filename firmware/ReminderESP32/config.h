@@ -7,7 +7,7 @@
 // Printed in the serial boot banner — handy when debugging a flashed unit
 // ("which build is actually on this board?"). Watch it at 115200 baud.
 // Bumping this is what cuts a new release: CI builds and publishes v<FW_VERSION>.
-#define FW_VERSION      "1.8.0"
+#define FW_VERSION      "1.9.0"
 
 // ---------- Wi-Fi : set up once from your phone (no hardcoded password) ---
 //  There is NO Wi-Fi name or password stored in this firmware, so nothing
@@ -104,6 +104,7 @@ enum PowerMode { PWR_ON, PWR_DISPLAY_OFF, PWR_DEEP_SLEEP };
 #define ENABLE_DOORBELL   1
 #define DOORBELL_SECONDS  10
 #define DOORBELL_MAGIC    0xB311BE11UL   // messages must carry this to ring
+#define SENSOR_MAGIC      0xA1F45E01UL   // room temperature sensors (firmware/AlfredSensor) carry this
 #define BUTTON_MAGIC      0xA1F4ED01UL   // "done" / counter buttons (firmware/AlfredButton) carry this
 
 // ---------- I2C bus (shared by RTC + audio codec + IMU) --------------

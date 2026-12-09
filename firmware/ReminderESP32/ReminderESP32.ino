@@ -356,9 +356,17 @@ static void updateTemperature() {
   if (isnan(c)) return;
   s_tempC = isnan(s_tempC) ? c : s_tempC * 0.8f + c * 0.2f;      // smooth out the jitter
   float shown = s_tempC + g_tempOffset;
-  char buf[16];
-  if (g_tempUnit) snprintf(buf, sizeof(buf), "%.0f\xC2\xB0" "F", shown * 9.0f / 5.0f + 32.0f);
-  else            snprintf(buf, sizeof(buf), "%.1f\xC2\xB0" "C", shown);
+  int hum = -1;
+  SensorReading sr;                                   // a room sensor (ESP-01S + DHT11) beats the warm board sensor
+  if (strcmp(g_tempSensor, "board") && espnow_sensor_pick(g_tempSensor, &sr)) {
+    shown = sr.t10 / 10.0f;
+    hum = (sr.h10 + 5) / 10;
+  }
+  char buf[24];
+  int n;
+  if (g_tempUnit) n = snprintf(buf, sizeof(buf), "%.0f\xC2\xB0" "F", shown * 9.0f / 5.0f + 32.0f);
+  else            n = snprintf(buf, sizeof(buf), "%.1f\xC2\xB0" "C", shown);
+  if (hum >= 0 && g_showHum) snprintf(buf + n, sizeof(buf) - n, "  %d%%", hum);
   ui_update_temp(buf);
 }
 

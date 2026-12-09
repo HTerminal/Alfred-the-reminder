@@ -3,6 +3,17 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] — 2026-12-09
+
+### Added
+- **Room temperature sensor.** A new `firmware/AlfredSensor` sketch for an
+  ESP-01S with a DHT11 broadcasts temperature and humidity over ESP-NOW every
+  30 seconds. Alfred picks it up by itself and shows it on the display in place
+  of the warm board sensor, with the humidity after it. The Automation tab has
+  a *Room sensor* card listing the sensors heard, a choice of source
+  (automatic, board only, or one sensor) and a humidity switch. If a sensor is
+  silent for 5 minutes the display goes back to the board sensor.
+
 ## [1.8.0] — 2026-12-09
 
 ### Added
@@ -244,6 +255,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[1.9.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.9.0
 [1.8.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.8.0
 [1.7.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.7.0
 [1.6.1]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.6.1
