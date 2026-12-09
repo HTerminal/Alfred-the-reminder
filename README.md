@@ -22,7 +22,7 @@ so it never drifts and survives power cuts — and keeps working with **no Wi‑
 - **Your choice of alert** — keep ringing, ring once, or silent; wait for a tap or leave the screen by itself; its own volume per reminder.
 - **No touchscreen needed** — tap anywhere on the device; the **QMI8658 IMU** detects the tap (adjustable sensitivity).
 - **App‑style web page** — bottom tabs, cards and a Save bar; made for a phone, fine on a laptop. Nothing to reflash.
-- **Screen designer** — a live copy of the device screen: drag the clock, date, image, event and temperature anywhere, set any size and colour, or hide them. Two home themes plus the alert screen.
+- **Screen designer** — a live copy of the device screen: drag the clock, date, image, event and temperature anywhere, set any size and colour, or hide them from a simple list. Two home pages (shown alone or in turn) plus the alert screen.
 - **Any audio file** — upload MP3/WAV/M4A/OGG; the browser converts it to the device's format.
 - **Temperature on screen** — from the board's sensor with a one‑tap calibration, or real room temperature and humidity from a wireless **ESP‑01S + DHT11** sensor. See [Room sensor](#-room-sensor-esp01s--dht11).
 - **Self‑setting clock** — NTP over Wi‑Fi + onboard **PCF85063 RTC** backup. Boots and runs from the RTC even with no Wi‑Fi.
@@ -171,7 +171,7 @@ The page is laid out like a phone app, with six tabs along the bottom. Changes a
   - **Volume** — per reminder. Around 75 is normal level; higher boosts the sound and can distort loud recordings.
   - **Smart bulbs** — turn chosen bulbs on or off with the reminder (see below).
   - **Done button** and **History** — see [Buttons, counters & history](#-buttons-counters--history). The same tab also lists your **Counters**.
-- **Display** — home screen theme (*Clock first* or *Next event first*), a **screen designer** for the home and alert screens (a live copy of the device screen: drag any element to move it, tap it to resize, recolour or hide it; images can be resized too), doorbell on/off switch, doorbell sound switch, doorbell volume and how long the door screen stays on, temperature unit and calibration, Wake‑up mode. Text can be any pixel size, not only the built‑in font sizes.
+- **Display** — home screen pages (page 1, page 2, or both in turn every few seconds), a **screen designer** for the home and alert screens (a live copy of the device screen: drag any element to move it, tap it to resize, recolour or hide it; images can be resized too), doorbell on/off switch, doorbell sound switch, doorbell volume and how long the door screen stays on, temperature unit and calibration, Wake‑up mode. Text can be any pixel size, not only the built‑in font sizes.
 - **Power** — sleep schedule windows (**On / Display‑off / Deep‑sleep**; uncovered hours stay On), low‑battery thresholds, Wi‑Fi mode.
 - **Media** — upload any audio file and PNG/JPG icons straight from the browser (both are converted to the device's format in‑browser). Delete with the × buttons.
 - **Automation** — add and control Philips WiZ smart bulbs, and add remote buttons. See [Smart bulbs (WiZ)](#-smart-bulbs-wiz) and [Buttons, counters & history](#-buttons-counters--history).
@@ -292,20 +292,41 @@ the scheduled *Deep sleep* power mode.
 
 The board's own sensor reads the warm circuit board, not the room. A cheap
 **ESP‑01S on a DHT11 module** gives Alfred the real room temperature and humidity.
+You can run up to 8 of them.
 
 - Firmware: `firmware/AlfredSensor/AlfredSensor.ino` (DHT11 data on **GPIO2**, as on
-  the usual ESP‑01S DHT11 board; no library needed).
-- Build and flash with arduino‑cli (ESP8266 core, the ESP‑01S in programming mode):
+  the usual ESP‑01S DHT11 board; no library needed). A ready-built copy is in
+  `docs/sensor/`.
+- The first time, build and flash by serial with arduino‑cli (ESP8266 core, the
+  ESP‑01S in programming mode):
   ```bat
   arduino-cli compile --fqbn esp8266:esp8266:generic firmware\AlfredSensor
   arduino-cli upload  --fqbn esp8266:esp8266:generic -p COM8 firmware\AlfredSensor
   ```
-- Plug the ESP‑01S into the DHT11 board and power it. It broadcasts a reading over
-  ESP‑NOW every 30 seconds — no Wi‑Fi password, no pairing.
-- Alfred uses it automatically. On the web page, **Automation → Room sensor** lists
-  the sensors heard and lets you choose the source (automatic, board only, or one
-  sensor) and whether to show humidity. If the sensor goes quiet for 5 minutes the
-  display falls back to the board sensor.
+- Plug the ESP‑01S into the DHT11 board and power it (5 V, or one Li‑ion cell). It
+  sends a reading over ESP‑NOW every 30 seconds — no Wi‑Fi password, no pairing.
+- On the web page, **Automation → Room sensors** lists every sensor heard, live.
+  Give each a name. Switch on **On the display** (up to 4) to get a movable line
+  for it in the screen designer; the others are only watched on the web page.
+- The display's *Temperature* item uses a room sensor automatically (or pick one,
+  or the board sensor). A sensor that is silent for 5 minutes shows `--`.
+
+### Updating sensors over the air
+
+1. Build the new sketch and put the `.bin` on a web server your Wi‑Fi can reach,
+   at a plain `http://` address.
+2. On **Automation → Sensor update**, paste that address and press **Update this
+   sensor** (or **Update every sensor**).
+3. Alfred sends the sensor your Wi‑Fi name, password and the address over ESP‑NOW.
+   The sensor joins Wi‑Fi, downloads and flashes the file, and restarts. Progress
+   shows in the sensor list.
+
+That message is encrypted and signed with `ALFRED_KEY`. **Change the key** in both
+`firmware/ReminderESP32/config.h` and `AlfredSensor.ino` (same text in both) — the
+default in this repository is public.
+
+For battery use, set `SLEEP_SECONDS` in the sketch; the ESP‑01S then needs GPIO16
+wired to RST to wake up, and picks up an update at its next reading.
 
 ---
 

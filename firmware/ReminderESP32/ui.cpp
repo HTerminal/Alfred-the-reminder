@@ -36,7 +36,8 @@ void ui_fs_init() {
 }
 
 // ---- home widgets ----
-static lv_obj_t *lbl_temp, *lbl_last;
+static lv_obj_t *lbl_temp, *lbl_last, *lbl_sens[UI_SENS];
+static bool s_sensOn[UI_SENS];        // that sensor line has something to show
 static lv_obj_t *lbl_clock, *lbl_ampm, *lbl_date, *lbl_status, *lbl_missed, *lbl_batt, *lbl_sleep, *divider;
 static lv_obj_t *next_icon, *lbl_next_hdr, *lbl_next_time, *lbl_next_ampm, *lbl_next_name;
 
@@ -71,10 +72,11 @@ static RamImg s_alertImg, s_homeImg;
 //    [1] home, next-first  : big event time + icon, small clock along the bottom
 //    [2] alert             : top label, big image, time, name
 static const UiElem LAYOUT_DEFAULT[LAYOUT_COUNT][EL_COUNT] = {
+  //  (then four room-sensor lines, hidden until a sensor is put on the display)
   //  clock                      date                       label                      image                 event time                 event name                  temperature                    last done / last alarm
-  { {108,  40, 48, 1, COL_TEXT}, {120, 100, 16, 1, COL_DIM}, { 56, 150, 14, 1, COL_DIM}, { 64, 166, 104, 1, 0}, {172, 190, 20, 1, COL_TEXT}, {180, 220, 16, 1, COL_DIM},  {120, 122, 16, 1, COL_ACCENT}, {180, 246, 14, 1, COL_DIM} },
-  { { 72, 252, 20, 1, COL_TEXT}, {168, 256, 14, 1, COL_DIM}, {120,  40, 14, 1, COL_DIM}, {120, 112, 104, 1, 0}, {108,  56, 48, 1, COL_TEXT}, {120, 222, 20, 1, COL_TEXT}, { 40,  44, 14, 1, COL_ACCENT}, {120, 242, 14, 1, COL_DIM} },
-  { {  0,   0, 14, 0, 0},        {  0,   0, 14, 0, 0},       {120,   4, 14, 1, COL_DIM}, {120,  28, 196, 1, 0}, {120, 226, 20, 1, COL_TEXT}, {120, 252, 16, 1, COL_TEXT}, {  0,   0, 14, 0, 0},            {  0,   0, 14, 0, 0} },
+  { {108,  40, 48, 1, COL_TEXT}, {120, 100, 16, 1, COL_DIM}, { 56, 150, 14, 1, COL_DIM}, { 64, 166, 104, 1, 0}, {172, 190, 20, 1, COL_TEXT}, {180, 220, 16, 1, COL_DIM},  {120, 122, 16, 1, COL_ACCENT}, {180, 246, 14, 1, COL_DIM}, {120, 124, 14, 0, COL_ACCENT}, {120, 142, 14, 0, COL_ACCENT}, {120, 160, 14, 0, COL_ACCENT}, {120, 178, 14, 0, COL_ACCENT} },
+  { { 72, 252, 20, 1, COL_TEXT}, {168, 256, 14, 1, COL_DIM}, {120,  40, 14, 1, COL_DIM}, {120, 112, 104, 1, 0}, {108,  56, 48, 1, COL_TEXT}, {120, 222, 20, 1, COL_TEXT}, { 40,  44, 14, 1, COL_ACCENT}, {120, 242, 14, 1, COL_DIM}, {120, 124, 14, 0, COL_ACCENT}, {120, 142, 14, 0, COL_ACCENT}, {120, 160, 14, 0, COL_ACCENT}, {120, 178, 14, 0, COL_ACCENT} },
+  { {  0,   0, 14, 0, 0},        {  0,   0, 14, 0, 0},       {120,   4, 14, 1, COL_DIM}, {120,  28, 196, 1, 0}, {120, 226, 20, 1, COL_TEXT}, {120, 252, 16, 1, COL_TEXT}, {  0,   0, 14, 0, 0},            {  0,   0, 14, 0, 0}, {0, 0, 14, 0, 0}, {0, 0, 14, 0, 0}, {0, 0, 14, 0, 0}, {0, 0, 14, 0, 0} },
 };
 UiElem g_layout[LAYOUT_COUNT][EL_COUNT];
 char   g_hdrText[20] = "UP NEXT";
@@ -202,6 +204,10 @@ void ui_apply_layout() {
   place_label(lbl_date, L[EL_DATE]);
   place_label(lbl_temp, L[EL_TEMP]);
   place_label(lbl_last, L[EL_LAST]);
+  for (int k = 0; k < UI_SENS; k++) {
+    place_label(lbl_sens[k], L[EL_S1 + k]);
+    set_shown(lbl_sens[k], L[EL_S1 + k].show && s_sensOn[k]);
+  }
   lv_label_set_text(lbl_next_hdr, g_hdrText);
   place_label(lbl_next_hdr, L[EL_HDR]);
   set_shown(next_icon, L[EL_ICON].show && s_nextIcon);
@@ -320,6 +326,13 @@ void ui_init() {
   lbl_last = lv_label_create(scr);
   lv_obj_set_style_text_font(lbl_last, &lv_font_montserrat_14, 0);
   lv_label_set_text(lbl_last, "");
+
+  // ---- room sensor lines (placed by the layout) ----
+  for (int k = 0; k < UI_SENS; k++) {
+    lbl_sens[k] = lv_label_create(scr);
+    lv_obj_set_style_text_font(lbl_sens[k], &lv_font_montserrat_14, 0);
+    lv_label_set_text(lbl_sens[k], "");
+  }
 
   // ---- "N missed" indicator (tiny, top-right under the battery) ----
   lbl_missed = lv_label_create(scr);
@@ -457,6 +470,15 @@ void ui_update_next(const void *icon, const char *timestr, const char *name) {
 void ui_update_temp(const char *text) {
   set_text(lbl_temp, text);
   pos_label(lbl_temp, g_layout[s_theme][EL_TEMP]);    // width changed -> keep it centred
+}
+
+void ui_update_sensor(int slot, const char *text) {
+  if (slot < 0 || slot >= UI_SENS) return;
+  const UiElem &e = g_layout[s_theme][EL_S1 + slot];
+  s_sensOn[slot] = text && text[0];
+  set_text(lbl_sens[slot], text ? text : "");
+  set_shown(lbl_sens[slot], e.show && s_sensOn[slot]);
+  pos_label(lbl_sens[slot], e);
 }
 
 void ui_update_last(const char *text) {

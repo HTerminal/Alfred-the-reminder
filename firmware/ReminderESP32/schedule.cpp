@@ -20,6 +20,10 @@ int      g_battDeepSleep = 0;     // low-battery: force Deep-Sleep at/below this
 int      g_wifiMode      = 0;     // 0 = always on; 1 = sync-then-off (keep ESP-NOW)
 int      g_wakeupMode    = 0;     // 1 = wake-up mode (silent "Awake?" prompt, shifts reminders on tap)
 int      g_theme         = 0;     // 0 = clock-first home screen; 1 = next-reminder-first
+int      g_pageSecs      = 0;     // 0 = one page; else seconds per page
+char     g_otaUrl[128]   = "";
+SensCfg  g_sens[MAX_SENSCFG];
+int      g_sensCount     = 0;
 int      g_doorbellMode  = 0;     // 0 = ring + show; 1 = silent (show only); 2 = off
 int      g_autoHideSecs  = 30;    // auto-hide time for reminders that don't wait for a tap
 int      g_volume        = CHIME_VOLUME;   // doorbell / default volume
@@ -29,6 +33,27 @@ char     g_tempSensor[13] = "";   // "" = automatic, "board", or a room sensor's
 int      g_showHum       = 1;
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+void sens_to_json(JsonArray a) {
+  for (int i = 0; i < g_sensCount; i++) {
+    JsonObject o = a.add<JsonObject>();
+    o["name"] = g_sens[i].name; o["mac"] = g_sens[i].mac; o["disp"] = g_sens[i].disp;
+  }
+}
+
+void sens_from_json(JsonVariant v) {
+  if (!v.is<JsonArray>()) return;
+  g_sensCount = 0;
+  for (JsonObject o : v.as<JsonArray>()) {
+    if (g_sensCount >= MAX_SENSCFG) break;
+    const char *mac = o["mac"] | "";
+    if (strlen(mac) != 12) continue;
+    SensCfg &s = g_sens[g_sensCount++];
+    strncpy(s.name, o["name"] | "", sizeof(s.name) - 1); s.name[sizeof(s.name) - 1] = 0;
+    strncpy(s.mac, mac, sizeof(s.mac) - 1); s.mac[sizeof(s.mac) - 1] = 0;
+    s.disp = (uint8_t)clampi(o["disp"] | 0, 0, SENS_SLOTS);
+  }
+}
 
 void layout_to_json(JsonArray a) {
   for (int t = 0; t < LAYOUT_COUNT; t++) {
@@ -203,7 +228,7 @@ static void loadDefaults() {
   g_powerCount = 0;          // always-on by default
   g_ringSecs   = 10;
   g_battDispOff = 10; g_battDeepSleep = 0; g_wifiMode = 0; g_wakeupMode = 0;
-  g_theme = 0; g_doorbellMode = 0; g_autoHideSecs = 30;
+  g_theme = 0; g_pageSecs = 0; g_doorbellMode = 0; g_autoHideSecs = 30;
   g_volume = CHIME_VOLUME; g_tempOffset = 0; g_tempUnit = 0;
   ui_layout_defaults();
   g_scheduleCount = 10;
@@ -232,6 +257,9 @@ void schedule_load() {
   g_tempUnit   = (doc["tempUnit"] | 0) ? 1 : 0;
   strncpy(g_tempSensor, doc["tempSensor"] | "", sizeof(g_tempSensor) - 1); g_tempSensor[sizeof(g_tempSensor) - 1] = 0;
   g_showHum    = (doc["showHum"] | 1) ? 1 : 0;
+  g_pageSecs   = clampi(doc["pageSecs"] | 0, 0, 3600);
+  sens_from_json(doc["sens"]);
+  strncpy(g_otaUrl, doc["otaUrl"] | "", sizeof(g_otaUrl) - 1); g_otaUrl[sizeof(g_otaUrl) - 1] = 0;
   bulbs_from_json(doc["bulbs"]);
   strncpy(g_wizKey, doc["wizKey"] | "", sizeof(g_wizKey) - 1); g_wizKey[sizeof(g_wizKey) - 1] = 0;
 
@@ -303,6 +331,8 @@ bool schedule_save() {
   bulbs_to_json(doc["bulbs"].to<JsonArray>());
   doc["wizKey"] = g_wizKey;
   doc["tempSensor"] = g_tempSensor; doc["showHum"] = g_showHum;
+  doc["pageSecs"] = g_pageSecs; doc["otaUrl"] = g_otaUrl;
+  sens_to_json(doc["sens"].to<JsonArray>());
   btns_to_json(doc["btns"].to<JsonArray>());
   counters_to_json(doc["counters"].to<JsonArray>());
 

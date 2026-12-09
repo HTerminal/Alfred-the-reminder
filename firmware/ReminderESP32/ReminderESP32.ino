@@ -370,6 +370,39 @@ static void updateTemperature() {
   ui_update_temp(buf);
 }
 
+// Room sensors the user put on the display: one line each, "Name 24.5\xC2\xB0C 60%".
+static void updateSensors() {
+  bool used[SENS_SLOTS] = {};
+  for (int i = 0; i < g_sensCount; i++) {
+    int slot = g_sens[i].disp - 1;
+    if (slot < 0 || slot >= SENS_SLOTS || used[slot]) continue;
+    used[slot] = true;
+    char buf[48];
+    int n = g_sens[i].name[0] ? snprintf(buf, sizeof(buf), "%s  ", g_sens[i].name) : 0;
+    SensorReading sr;
+    if (!espnow_sensor_pick(g_sens[i].mac, &sr)) snprintf(buf + n, sizeof(buf) - n, "--");
+    else {
+      float c = sr.t10 / 10.0f;
+      if (g_tempUnit) n += snprintf(buf + n, sizeof(buf) - n, "%.0f\xC2\xB0" "F", c * 9.0f / 5.0f + 32.0f);
+      else            n += snprintf(buf + n, sizeof(buf) - n, "%.1f\xC2\xB0" "C", c);
+      if (g_showHum) snprintf(buf + n, sizeof(buf) - n, "  %d%%", (sr.h10 + 5) / 10);
+    }
+    ui_update_sensor(slot, buf);
+  }
+  for (int k = 0; k < SENS_SLOTS; k++) if (!used[k]) ui_update_sensor(k, "");
+}
+
+// The home screen has two pages (the two layouts of the screen designer). With a page
+// time set they take turns; without one, only the chosen page is shown.
+static int      pageNow = 0, pageShown = -1;
+static uint32_t pageAt = 0;
+static void pagesReset() { pageNow = g_theme; pageShown = g_theme; pageAt = millis(); ui_set_theme(g_theme); }
+static void servicePages() {
+  if (g_pageSecs <= 0) pageNow = g_theme;
+  else if (millis() - pageAt >= (uint32_t)g_pageSecs * 1000UL) { pageAt = millis(); pageNow ^= 1; }
+  if (pageNow != pageShown && !ui_alert_active()) { pageShown = pageNow; ui_set_theme(pageNow); }
+}
+
 #define REMINDER_CHIME "/sounds/chime.wav"
 
 // A reminder with its own sound plays ONLY that sound; one without plays the chime.
@@ -646,7 +679,7 @@ void setup() {
   ui_fs_init();        // let LVGL load images from LittleFS ("L:/images/x.bin")
   if (!LittleFS.exists("/images")) LittleFS.mkdir("/images");
   schedule_load();     // /config.json (web-edited) or the built-in default
-  ui_set_theme(g_theme);   // home-screen layout chosen on the web page
+  pagesReset();        // home-screen page chosen on the web page
   hist_begin();        // 15-day history of alarms, "done" presses and counters
   ringlog_begin();     // last-100 doorbell ring history (shown on the web page)
 
@@ -698,6 +731,8 @@ void loop() {
   if (espnow_ring_pending() && g_doorbellMode != 2) startDoorbell();   // mode 2 = doorbell switched off
 #endif
   { uint8_t bm[6]; while (espnow_button_pending(bm)) handleButtonPress(bm); }   // remote "done" / counter buttons
+  espnow_loop();                   // sensor update commands
+  servicePages();                  // two-page home screen
   serviceAlert();
 
   // wake-up mode: tapping the "Awake?" prompt starts the day — the 1st reminder fires
@@ -751,7 +786,8 @@ void loop() {
     webconfig_loop();
     if (webconfig_schedule_dirty()) {             // settings edited on the web
       for (int i = 0; i < MAX_REM; i++) firedStamp[i] = -1;
-      ui_set_theme(g_theme);                      // apply a theme change straight away
+      pagesReset();                               // apply layout / page changes straight away
+      updateSensors();
       wakeTapped = false;                         // re-arm wake-up prompt instantly on save
       wifiParked = false;                         // re-evaluate WiFi after a change
       WiFi.setAutoReconnect(true);
@@ -794,6 +830,7 @@ void loop() {
     if (++battTick >= 5) {
       battTick = 0; s_battPct = battery_percent(); ui_update_battery(s_battPct);
       updateTemperature();                         // same ~5 s cadence
+      updateSensors();
     }
 
     // While plugged in / charging, force full power: keep WiFi on + display on.

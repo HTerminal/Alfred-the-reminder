@@ -3,6 +3,31 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] — 2026-12-09
+
+### Added
+- **Two home-screen pages.** The two home layouts are now page 1 and page 2. Show
+  one of them, or both in turn with a time per page that you set.
+- **Many room sensors.** Up to 8 ESP-01S sensors are listed on the Automation tab
+  with a name, firmware version and live reading. Up to 4 can be put on the
+  display, each as its own movable line; the rest are only watched on the web page.
+- **Sensor update over the air.** Paste the address of a new `AlfredSensor` `.bin`
+  on your own server and press Update. Alfred sends the sensor the Wi-Fi details
+  and the address over ESP-NOW (encrypted with `ALFRED_KEY`); the sensor downloads
+  and flashes the file itself, and the page shows the progress.
+- **Live web page.** Sensor readings, counters, "done" times and update progress
+  refresh by themselves every few seconds; no reload needed.
+- `AlfredSensor` 1.10: stays on Alfred's Wi-Fi channel after Alfred answers, reports
+  its version, is still listed when its DHT11 does not answer, and has an optional
+  deep-sleep mode (`SLEEP_SECONDS`, needs GPIO16 wired to RST).
+
+### Changed
+- **Screen designer rebuilt.** Each screen has a list of its items with a switch
+  per item. An item that is off is no longer drawn in the preview, and
+  *Hide everything* clears a page so you can build it up from nothing.
+- Sensors running the 1.9.0 sketch are still shown, but cannot be updated over the
+  air until they are flashed once by serial with the new sketch.
+
 ## [1.9.0] — 2026-12-09
 
 ### Added
@@ -255,6 +280,7 @@ Waveshare ESP32-C6-LCD-1.69, plus a companion wireless doorbell button.
   **Reset Wi-Fi** button reopens it to switch networks. Credentials are saved
   on-device only.
 
+[2.0.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v2.0.0
 [1.9.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.9.0
 [1.8.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.8.0
 [1.7.0]: https://github.com/HTerminal/Alfred-the-reminder/releases/tag/v1.7.0

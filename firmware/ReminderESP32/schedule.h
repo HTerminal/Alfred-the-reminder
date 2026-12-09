@@ -45,6 +45,17 @@ extern int      g_wifiMode;      // 0 = WiFi always on; 1 = sync time at boot th
 extern int      g_wakeupMode;    // 1 = silent "Awake?" prompt; tap shifts the day's reminders to wake time
 
 extern int      g_theme;         // home screen: 0 = big clock + small "up next"; 1 = big "up next" + small clock
+extern int      g_pageSecs;      // 0 = only the page picked by g_theme; else switch between the two pages every N seconds
+extern char     g_otaUrl[128];   // last sensor-update address used on the web page
+// Room sensors the user has named / put on the display. A sensor on the display uses one
+// of the SENS_SLOTS movable "Sensor" items of the screen designer.
+#define MAX_SENSCFG 8
+#define SENS_SLOTS  4
+struct SensCfg { char name[16]; char mac[13]; uint8_t disp; };   // disp: 0 = web page only, 1..SENS_SLOTS = display item
+extern SensCfg  g_sens[MAX_SENSCFG];
+extern int      g_sensCount;
+void sens_to_json(JsonArray a);
+void sens_from_json(JsonVariant v);
 extern int      g_doorbellMode;  // 0 = ring + show; 1 = show only (silent); 2 = doorbell off entirely
 extern int      g_volume;        // doorbell / default volume, 0..100
 extern float    g_tempOffset;    // added to the board sensor's reading (deg C) to approximate room temperature

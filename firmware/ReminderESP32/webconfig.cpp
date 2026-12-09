@@ -113,6 +113,9 @@ input[type=file]{font-size:14px;padding:9px}
 .elbar input[type=number]{width:84px;flex:none;text-align:center}
 .elbar small{color:var(--dim);font-size:12px;margin-left:-4px}
 .elbar input[type=color]{width:48px;flex:none;padding:4px}
+.it{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;font-size:14.5px;cursor:pointer}
+.it span{flex:1}.it.sel{background:var(--card2)}.it.off span{color:var(--dim)}
+.pb{height:6px;border-radius:99px;background:#333842;overflow:hidden;margin-top:8px}.pb i{display:block;height:100%;background:var(--acc);transition:width .4s}
 /* history */
 .hd{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--dim);margin:14px 0 2px}.hd b{color:var(--fg)}
 .ok{color:var(--acc)}.dimb{color:var(--dim);font-weight:600}
@@ -160,29 +163,25 @@ input[type=file]{font-size:14px;padding:9px}
 </section>
 
 <section class=page id=p1>
- <div class=sec>Home screen theme</div>
- <div class=themes>
-  <button class=th data-t=0 onclick=setTheme(0)>
-   <div class=scr><div class=big style=margin-top:8px>8:30</div><div class=sm>Mon, 12 Jan</div><hr>
-    <div class=row><div class=ic style="width:28px;height:28px"></div><div style=text-align:left><div style="font-size:9px">10:30 AM</div><div class=sm>Breakfast</div></div></div></div>
-   <b>Clock first</b><span>Big time, small next event</span></button>
-  <button class=th data-t=1 onclick=setTheme(1)>
-   <div class=scr><div class=sm style=letter-spacing:.15em>UP NEXT</div><div class=ic style="width:34px;height:34px;margin-top:4px"></div>
-    <div style="font-size:15px;font-weight:600;color:#5ac8fa;margin-top:3px">10:30 AM</div><div style="font-size:10px">Breakfast</div>
-    <div class=sm style=margin-top:auto>8:30 AM &middot; Mon, 12 Jan</div></div>
-   <b>Next event first</b><span>Big next event, small time</span></button>
- </div>
+ <div class=sec>Home screen pages</div>
+  <div class=card>
+   <div class=seg id=pgm><button data-v=0>Page 1 only</button><button data-v=1>Page 2 only</button><button data-v=2>Both, in turn</button></div>
+   <div id=pgX><label class=f>Seconds on each page</label><input type=number id=pgS min=2 max=3600 inputmode=numeric></div>
+   <p class=hint>The home screen has two pages. Design each one below &mdash; for example the clock and the next reminder on page 1, and your room sensors on page 2.</p>
+  </div>
 
- <div class=sec>Screen designer</div>
- <div class=card>
-  <div class=seg id=dvw><button data-v=0 class=on>Home screen</button><button data-v=1>Alert screen</button></div>
-  <p class=hint>This is what the device shows. <b>Drag</b> anything to move it. <b>Tap</b> it to set its size (any number of pixels) or colour, or to hide it.</p>
-  <div class=devw id=devw><div class=dev id=dev></div></div>
-  <div class=elbar><b id=elN></b><input type=color id=elC aria-label=Colour><input type=number id=elS min=8 max=240 inputmode=numeric aria-label="Size in pixels"><small>px</small><button class=tg id=elV aria-label="Show or hide"></button></div>
-  <input id=elT maxlength=19 placeholder="Label text" aria-label="Label text" style=margin-top:10px>
-  <p class=hint id=elH></p>
-  <button class="btn w" style=margin-top:12px onclick=resetLay()>Reset this screen to default</button>
- </div>
+  <div class=sec>Screen designer</div>
+  <div class=card>
+   <div class=seg id=dvw><button data-v=0 class=on>Page 1</button><button data-v=1>Page 2</button><button data-v=2>Alert</button></div>
+   <p class=hint><b>Drag</b> an item on the screen to move it. In the list below, switch items on or off and tap one to resize or recolour it. An item that is off is not drawn at all.</p>
+   <div class=devw id=devw><div class=dev id=dev></div></div>
+   <div class=elbar><b id=elN></b><input type=color id=elC aria-label=Colour><input type=number id=elS min=8 max=240 inputmode=numeric aria-label="Size in pixels"><small>px</small></div>
+   <input id=elT maxlength=19 placeholder="Label text" aria-label="Label text" style=margin-top:10px>
+   <p class=hint id=elH></p>
+   <div class=sec style="margin:16px 0 4px">On this screen</div>
+   <div id=items></div>
+   <div class=grid2 style=margin-top:12px><button class=btn onclick=hideAll()>Hide everything</button><button class=btn onclick=resetLay()>Reset to default</button></div>
+  </div>
 
  <div class=sec>Doorbell</div>
  <div class=card>
@@ -203,7 +202,7 @@ input[type=file]{font-size:14px;padding:9px}
   <label class=f>Correction &mdash; degrees C added to the board sensor&rsquo;s reading</label>
   <input type=number id=tofs step=0.5 min=-30 max=30 inputmode=decimal>
   <button class="btn w" style=margin-top:10px onclick=calTemp()>Calibrate from a real thermometer</button>
-  <p class=hint>The board has no room sensor, so this is the board&rsquo;s own temperature, which runs a few degrees warm. Calibrate it once against a thermometer. Move, resize or hide it in the screen designer above.</p>
+  <p class=hint>The board has no room sensor, so this is the board&rsquo;s own temperature, which runs a few degrees warm. Calibrate it once against a thermometer. Move, resize or hide it in the screen designer above. Room sensors are set up on the Automation tab.</p>
  </div>
 
  <div class=sec>Reminders</div>
@@ -288,15 +287,23 @@ input[type=file]{font-size:14px;padding:9px}
   <div class=addr><input id=bMac placeholder="a1b2c3d4e5f6" autocapitalize=off autocomplete=off spellcheck=false aria-label="Button MAC address"><button class=btn onclick=addBtnMac()>Add</button></div>
   <p class=hint>A button is a small battery ESP32 running the <b>AlfredButton</b> sketch. Press <b>Search</b>, then press the button: it shows up here to add. Then pick it in a reminder as its <b>Done button</b>, or in a counter.</p>
  </div>
- <div class=sec>Room sensor</div>
+ <div class=sec>Room sensors</div>
  <div class=card>
   <div id=sens></div>
-  <label class=f>Temperature shown on the display</label>
+  <label class=f>Sensor used for the display&rsquo;s Temperature item</label>
   <select id=tsrc></select>
-  <div class=sw style=margin-top:12px><div class=l><b>Show humidity</b><span>Adds the room sensor&rsquo;s humidity after the temperature.</span></div><button class=tg id=shum aria-label="Show humidity"></button></div>
-  <button class="btn w" style=margin-top:12px onclick=loadSens()>Search for sensors</button>
-  <p class=hint>A room sensor is an ESP-01S with a DHT11 running the <b>AlfredSensor</b> sketch. It sends a reading every 30 seconds; power it and it appears here by itself. If it stops for 5 minutes the display goes back to the board sensor.</p>
+  <div class=sw style=margin-top:12px><div class=l><b>Show humidity</b><span>Adds the humidity after each sensor&rsquo;s temperature.</span></div><button class=tg id=shum aria-label="Show humidity"></button></div>
+  <p class=hint>A room sensor is an ESP-01S with a DHT11 running the <b>AlfredSensor</b> sketch. Power it and it appears here by itself, and this list refreshes on its own. Give it a name, and switch on <b>On the display</b> to get a movable line for it in the screen designer (up to 4). The others are only watched here.</p>
  </div>
+
+ <div class=sec>Sensor update</div>
+ <div class=card>
+  <label class=f>Address of the new sensor firmware (.bin) on your server</label>
+  <input id=otaU maxlength=120 placeholder="http://192.168.1.10/AlfredSensor.bin" inputmode=url autocapitalize=off autocomplete=off spellcheck=false>
+  <button class="btn w" style=margin-top:10px onclick=otaAll()>Update every sensor</button>
+  <p class=hint>Alfred sends the sensor your Wi-Fi name and password (encrypted) and this address. The sensor joins Wi-Fi, downloads the file, restarts, and the progress shows in the list above. The address must start with <b>http://</b> and be reachable from your Wi-Fi.</p>
+ </div>
+
  <div class=sec>Signing key</div>
  <div class=card>
   <input id=wkey maxlength=32 placeholder="32 letters and digits, or leave empty" autocapitalize=off autocomplete=off spellcheck=false aria-label="WiZ signing key">
@@ -391,7 +398,7 @@ input[type=file]{font-size:14px;padding:9px}
 
 <script>
 const $=id=>document.getElementById(id);
-let S={reminders:[],power:[],btns:[],counters:[],bulbs:[]},SOUNDS=[],ICONS=[],IMAGES=[],cur=-1,tab=0;
+let S={reminders:[],power:[],btns:[],counters:[],bulbs:[],sens:[]},SOUNDS=[],ICONS=[],IMAGES=[],cur=-1,tab=0;
 const TITLES=['Reminders','Display','Power','Media','Device','Automation · IoT'];
 const MODES=['On','Display off','Deep sleep'];
 const REPS=[0,15,30,60,120,180,240,360];
@@ -411,7 +418,7 @@ function segOn(el,cb){el.onclick=e=>{let b=e.target.closest('button');if(!b)retu
 [...$('tabs').children].forEach((b,i)=>b.onclick=()=>{tab=i;
  [...$('tabs').children].forEach((x,j)=>x.classList.toggle('on',i==j));
  for(let j=0;j<6;j++)$('p'+j).classList.toggle('on',i==j);
- $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==1)fitDev();if(i==4)loadRings();if(i==5){bulbStatus();loadSens()}});
+ $('ttl').textContent=TITLES[i];$('fab').classList.toggle('on',i==0);scrollTo(0,0);if(i==1)fitDev();if(i==4)loadRings();if(i==1)renderDev();if(i==5){bulbStatus();live()}});
 
 /* ---- reminders ---- */
 function renderRems(){let R=S.reminders,ix=R.map((r,i)=>i).sort((a,b)=>R[a].h*60+R[a].m-R[b].h*60-R[b].m);
@@ -476,11 +483,10 @@ segOn($('eSnd'),v=>{let r=S.reminders[cur];if(r){r.snd=v;dirty();sheetUI()}});
 $('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();sheetUI()}};
 
 /* ---- display ---- */
-function setTheme(t){S.theme=t;dirty();renderDisp()}
 /* ---- temperature: board sensor + a correction the user calibrates once ---- */
 let TRAW=null;
 let SENS=[];
-function curSens(){let m=S.tempSensor;if(m=='board')return null;let f=SENS.filter(x=>x.ago<300);return (m?f.find(x=>x.mac==m):f.sort((a,b)=>a.ago-b.ago)[0])||null}
+function curSens(){let m=S.tempSensor;if(m=='board')return null;let f=SENS.filter(x=>x.ago<300&&!x.nr);return (m?f.find(x=>x.mac==m):f.sort((a,b)=>a.ago-b.ago)[0])||null}
 function tempTxt(){let cs=curSens();if(cs)return (S.tempUnit?Math.round(cs.t*9/5+32)+'°F':cs.t.toFixed(1)+'°C')+(S.showHum?'  '+Math.round(cs.h)+'%':'');
  if(TRAW==null)return '';let c=TRAW+(S.tempOfs||0);return S.tempUnit?Math.round(c*9/5+32)+'°F':c.toFixed(1)+'°C'}
 function renderTemp(){seg($('tunit'),S.tempUnit||0);if(document.activeElement!=$('tofs'))$('tofs').value=S.tempOfs||0;
@@ -490,50 +496,63 @@ function calTemp(){if(TRAW==null){toast('No reading from the device yet');return
  S.tempOfs=Math.max(-30,Math.min(30,Math.round((v-TRAW)*10)/10));dirty();renderTemp();renderDev()}
 
 /* ---- screen designer: a live copy of the 240x280 device screen ---- */
-/* each element = [centre x, top y, size px, shown, colour]; screens: home theme 0, home theme 1, alert */
-const CW=0xFFFFFF,CD=0x6E7686,CA=0x5AC8FA;
-const DEF=[[[108,40,48,1,CW],[120,100,16,1,CD],[56,150,14,1,CD],[64,166,104,1,0],[172,190,20,1,CW],[180,220,16,1,CD],[120,122,16,1,CA],[180,246,14,1,CD]],
- [[72,252,20,1,CW],[168,256,14,1,CD],[120,40,14,1,CD],[120,112,104,1,0],[108,56,48,1,CW],[120,222,20,1,CW],[40,44,14,1,CA],[120,242,14,1,CD]],
- [[0,0,14,0,0],[0,0,14,0,0],[120,4,14,1,CD],[120,28,196,1,0],[120,226,20,1,CW],[120,252,16,1,CW],[0,0,14,0,0],[0,0,14,0,0]]];
-const ELN=[['Current time','Date','Label','Event image','Event time','Event name','Temperature','Last done / last alarm'],['','','Top label','Alert image','Alert time','Alert name']];
+/* each item = [centre x, top y, size px, shown, colour]; screens: home page 1, home page 2, alert */
+/* items 0-7 are fixed; 8-11 are the four room-sensor lines (S.sens[].disp = 1..4) */
+const CW=0xFFFFFF,CD=0x6E7686,CA=0x5AC8FA,SD=[0,1,2,3].map(k=>[120,124+18*k,14,0,CA]),NO=[0,1,2,3].map(()=>[0,0,14,0,0]);
+const DEF=[[[108,40,48,1,CW],[120,100,16,1,CD],[56,150,14,1,CD],[64,166,104,1,0],[172,190,20,1,CW],[180,220,16,1,CD],[120,122,16,1,CA],[180,246,14,1,CD]].concat(SD),
+ [[72,252,20,1,CW],[168,256,14,1,CD],[120,40,14,1,CD],[120,112,104,1,0],[108,56,48,1,CW],[120,222,20,1,CW],[40,44,14,1,CA],[120,242,14,1,CD]].concat(SD),
+ [[0,0,14,0,0],[0,0,14,0,0],[120,4,14,1,CD],[120,28,196,1,0],[120,226,20,1,CW],[120,252,16,1,CW],[0,0,14,0,0],[0,0,14,0,0]].concat(NO)];
+const ELN=['Current time','Date','Label','Event image','Event time','Event name','Temperature','Last done / last alarm'],ALN={2:'Top label',3:'Alert image',4:'Alert time',5:'Alert name'};
 let view=0,sel=0,drag=null,K=1;
-const li=()=>view?2:(S.theme||0),lay=()=>S.layout[li()];
+const lay=()=>S.layout[view];
 const hex=c=>'#'+('00000'+(c>>>0).toString(16)).slice(-6);
+const fmtT=c=>S.tempUnit?Math.round(c*9/5+32)+'°F':c.toFixed(1)+'°C';
+const slotS=k=>(S.sens||[]).find(x=>x.disp==k+1);
+const items=()=>view==2?[2,3,4,5]:[0,1,2,3,4,5,6,7].concat([0,1,2,3].filter(slotS).map(k=>8+k));
+const elName=i=>view==2?ALN[i]:i<8?ELN[i]:'Sensor · '+(slotS(i-8).name||slotS(i-8).mac);
+function sensTxt(c){let x=SENS.find(v=>v.mac==c.mac&&v.ago<300&&!v.nr);return (c.name?c.name+'  ':'')+(x?fmtT(x.t)+(S.showHum?'  '+Math.round(x.h)+'%':''):'--')}
 function timeEl(e,d,ap){let b=e[2]>=36;return `${d}<i style="font-size:${b?20:14}px;margin-left:${b?6:4}px;bottom:${b?Math.floor(e[2]/5):Math.floor(e[2]/12)}px">${ap}</i>`}
-function renderDev(){let L=lay(),h='';if(view&&(sel<2||sel>5))sel=3;
- const el=(i,cls,st,inner)=>`<div class="el ${cls}${i==sel?' sel':''}${L[i][3]?'':' off'}" data-i=${i} style="left:${L[i][0]}px;top:${L[i][1]}px;${st}">${inner}</div>`;
+function renderDev(){let L=lay(),h='',IT=items();if(!IT.includes(sel))sel=IT[0];
+ const el=(i,cls,st,inner)=>L[i][3]?`<div class="el ${cls}${i==sel?' sel':''}" data-i=${i} style="left:${L[i][0]}px;top:${L[i][1]}px;${st}">${inner}</div>`:'';
  const tx=i=>`font-size:${L[i][2]}px;color:${hex(L[i][4])}`;
  const blk=i=>`;width:${Math.max(48,2*Math.min(L[i][0],240-L[i][0])-8)}px;text-align:center;overflow:hidden;text-overflow:ellipsis`;
  const img=el(3,'ic',`width:${L[3][2]}px;height:${L[3][2]}px;border-radius:${Math.round(L[3][2]/5)}px`,'image');
- if(!view){h+='<div class=fx style="left:0;right:0;top:6px;text-align:center">192.168.1.20</div><div class=fx style="right:10px;top:8px;color:#6e7686">82%</div>';
+ if(view<2){h+='<div class=fx style="left:0;right:0;top:6px;text-align:center">192.168.1.20</div><div class=fx style="right:10px;top:8px;color:#6e7686">82%</div>';
   h+=el(0,'',tx(0),timeEl(L[0],'8:30','AM'))+el(1,'',tx(1),'Fri, 04 Dec')+el(2,'',tx(2)+';letter-spacing:3px',esc(S.hdr))+img;
   h+=el(4,'',tx(4),timeEl(L[4],'10:30','AM'))+el(5,'',tx(5)+blk(5),'Breakfast')+el(6,'',tx(6),tempTxt()||'24.5°C')+el(7,'',tx(7),'Done 8:05 AM');
+  [0,1,2,3].forEach(k=>{let c=slotS(k);if(c)h+=el(8+k,'',tx(8+k),esc(sensTxt(c)))});
  }else{h+='<div class=fx style="inset:0;border:2px solid #f2c14e;border-radius:34px"></div>';
   h+=el(2,'',tx(2)+';letter-spacing:4px','REMINDER')+img+el(4,'',`font-size:${L[4][2]}px;color:#f2c14e`,'10:30 AM')+el(5,'',tx(5)+blk(5)+';white-space:normal','Breakfast')}
  $('dev').innerHTML=h;
+ $('items').innerHTML=IT.map(i=>`<div class="it${i==sel?' sel':''}${L[i][3]?'':' off'}" onclick="pick(${i})"><span>${esc(elName(i))}</span><button class="tg${L[i][3]?' on':''}" onclick="event.stopPropagation();tgl(${i})" aria-label="Show or hide ${esc(elName(i))}"></button></div>`).join('');
  let e=L[sel],isImg=sel==3;
- $('elN').textContent=ELN[view][sel];if(document.activeElement!=$('elS'))$('elS').value=e[2];
- $('elC').style.display=isImg||(view&&sel==4)?'none':'';$('elC').value=hex(e[4]);
- $('elT').style.display=!view&&sel==2?'':'none';if(document.activeElement!=$('elT'))$('elT').value=S.hdr;
- $('elV').classList.toggle('on',!!e[3]);
- $('elH').textContent=(e[3]?'Shown':'Hidden on the device')+' · position '+e[0]+', '+e[1]+(view&&sel==4?' · uses each reminder’s own colour':'')}
+ $('elN').textContent=elName(sel);if(document.activeElement!=$('elS'))$('elS').value=e[2];
+ $('elC').style.display=isImg||(view==2&&sel==4)?'none':'';$('elC').value=hex(e[4]);
+ $('elT').style.display=view<2&&sel==2?'':'none';if(document.activeElement!=$('elT'))$('elT').value=S.hdr;
+ $('elH').textContent=(e[3]?'Position '+e[0]+', '+e[1]:'Hidden — switch it on in the list below')+(view==2&&sel==4?' · uses each reminder’s own colour':'')}
 function fitDev(){let w=$('devw').parentNode.clientWidth-28;if(w<=0)return;K=Math.min(1.3,w/240);$('dev').style.transform='scale('+K+')';$('devw').style.width=240*K+'px';$('devw').style.height=280*K+'px'}
-segOn($('dvw'),v=>{view=v;sel=v?3:0;renderDev()});
-segOn($('tunit'),v=>{S.tempUnit=v;dirty();renderTemp();renderDev()});
+function pick(i){sel=i;renderDev()}
+function tgl(i){let L=lay()[i];L[3]=L[3]?0:1;sel=i;dirty();renderDev()}
+function hideAll(){items().forEach(i=>lay()[i][3]=0);dirty();renderDev()}
+segOn($('dvw'),v=>{view=v;sel=v==2?3:0;renderDev()});
+segOn($('tunit'),v=>{S.tempUnit=v;dirty();renderTemp();renderDev();renderSens()});
 $('tofs').oninput=e=>{let v=parseFloat(e.target.value);if(isNaN(v))return;S.tempOfs=Math.max(-30,Math.min(30,v));dirty();renderTemp();renderDev()};
 $('dvol').oninput=e=>{S.volume=+e.target.value;$('dvolV').textContent=S.volume+'%';dirty()};
 $('elS').oninput=e=>{let v=Math.round(+e.target.value);if(!(v>=8))return;lay()[sel][2]=Math.min(240,v);dirty();renderDev()};
 $('elS').onblur=()=>{$('elS').value=lay()[sel][2]};
 $('elC').oninput=e=>{lay()[sel][4]=parseInt(e.target.value.slice(1),16);dirty();renderDev()};
 $('elT').oninput=e=>{S.hdr=e.target.value;dirty();renderDev()};
-$('elV').onclick=()=>{let L=lay()[sel];L[3]=L[3]?0:1;dirty();renderDev()};
-function resetLay(){if(!confirm('Put this screen back to its default layout?'))return;S.layout[li()]=JSON.parse(JSON.stringify(DEF[li()]));if(!view)S.hdr='UP NEXT';dirty();renderDev()}
+function resetLay(){if(!confirm('Put this screen back to its default layout?'))return;let d=JSON.parse(JSON.stringify(DEF[view]));if(view<2)[8,9,10,11].forEach(i=>d[i][3]=lay()[i][3]);S.layout[view]=d;dirty();renderDev()}
 $('dev').onpointerdown=e=>{let x=e.target.closest('.el');if(!x)return;sel=+x.dataset.i;let L=lay()[sel];drag={x:e.clientX,y:e.clientY,ox:L[0],oy:L[1]};try{$('dev').setPointerCapture(e.pointerId)}catch(_){}renderDev();e.preventDefault()};
 $('dev').onpointermove=e=>{if(!drag)return;let L=lay()[sel],nx=Math.round(drag.ox+(e.clientX-drag.x)/K),ny=Math.round(drag.oy+(e.clientY-drag.y)/K);
  if(Math.abs(nx-120)<5)nx=120;L[0]=Math.min(240,Math.max(0,nx));L[1]=Math.min(268,Math.max(0,ny));dirty();renderDev()};
 $('dev').onpointerup=$('dev').onpointercancel=()=>{drag=null};
+/* ---- home screen pages ---- */
+function renderPages(){let m=S.pageSecs>0?2:(S.theme||0);seg($('pgm'),m);$('pgX').style.display=m==2?'':'none';if(document.activeElement!=$('pgS'))$('pgS').value=S.pageSecs||8}
+segOn($('pgm'),v=>{if(v==2){S.pageSecs=S.pageSecs||8;S.theme=0}else{S.pageSecs=0;S.theme=v}dirty();renderPages()});
+$('pgS').oninput=e=>{let v=Math.round(+e.target.value);if(v>=2){S.pageSecs=Math.min(3600,v);dirty()}};
 addEventListener('resize',()=>{fitDev()});
-function renderDisp(){fitDev();renderDev();renderTemp();$('dvol').value=S.volume;$('dvolV').textContent=S.volume+'%';document.querySelectorAll('.th').forEach(b=>b.classList.toggle('on',b.dataset.t==(S.theme||0)));
+function renderDisp(){fitDev();renderDev();renderTemp();$('dvol').value=S.volume;$('dvolV').textContent=S.volume+'%';renderPages();
  let d=S.doorbell||0;$('doorOn').classList.toggle('on',d!=2);$('doorSnd').classList.toggle('on',d==0);$('doorX').style.display=d==2?'none':'';
  $('wake').classList.toggle('on',!!S.wakeMode);
  $('doorh').textContent=d==2?'Off — button presses are ignored completely.':'On — the door screen appears when someone presses the button.'}
@@ -628,14 +647,51 @@ function findBtn(){if(findT)return;let n=0,b=$('findB');b.textContent='Listening
  findT=setInterval(async()=>{try{HEARD=(await(await fetch('/api/btn/heard')).json()).filter(h=>h.ago<60)}catch(e){}
   if(++n>=30){clearInterval(findT);findT=null;b.textContent='Search for a button'}renderHeard()},1000);renderHeard()}
 
-/* ---- room sensors (ESP-01S + DHT11 over ESP-NOW) ---- */
-function renderSens(){$('sens').innerHTML=SENS.length?SENS.map(x=>`<div class=li><span>Sensor ${esc(x.mac)}<br><small style=color:var(--dim)>${x.ago<300?'heard '+x.ago+' s ago':'silent for '+Math.round(x.ago/60)+' min'}</small></span><b>${x.t.toFixed(1)}°C · ${Math.round(x.h)}%</b></div>`).join(''):'<div class=empty style=padding:8px>No sensor heard yet.</div>';
- let m=S.tempSensor||'',o=[['','Automatic — room sensor if there is one'],['board','Board sensor only']].concat(SENS.map(x=>[x.mac,'Sensor '+x.mac]));
- if(m&&!o.some(x=>x[0]==m))o.push([m,'Sensor '+m+' (not heard)']);
- $('tsrc').innerHTML=o.map(x=>`<option value="${esc(x[0])}"${x[0]==m?' selected':''}>${esc(x[1])}</option>`).join('');$('shum').classList.toggle('on',!!S.showHum)}
+/* ---- room sensors (ESP-01S + DHT11 over ESP-NOW): S.sens = named / on-display ones, SENS = heard live ---- */
+const OTAT={1:'joining Wi-Fi…',2:'downloading',3:'done — the sensor restarted on the new firmware',4:'failed',9:'sending the command…'};
+const OTAE={'-100':'the sensor did not answer','-101':'no confirmation came back from the sensor','-102':'the address must start with http://','-103':'the sensor could not join Wi-Fi','-104':'the server had no file to give'};
+const otaBusy=()=>SENS.some(x=>x.ota&&(x.ota.p==1||x.ota.p==2||x.ota.p==9));
+function scfg(mac,make){let c=S.sens.find(x=>x.mac==mac);if(!c&&make){if(S.sens.length>=8){toast('Limit is 8 sensors');return null}c={name:'',mac:mac,disp:0};S.sens.push(c)}return c}
+function renderSens(){let A=S.sens.map(c=>({c:c,l:SENS.find(x=>x.mac==c.mac)}));SENS.forEach(x=>{if(!S.sens.some(c=>c.mac==x.mac))A.push({c:null,l:x})});
+ $('sens').innerHTML=A.length?A.map(({c,l})=>{let mac=(c||l).mac,o=l&&l.ota,
+   st=!l?'not heard since Alfred started':l.ago<300?'heard '+l.ago+' s ago':'silent for '+Math.round(l.ago/60)+' min',
+   val=!l?'':l.nr?'DHT11 not answering':fmtT(l.t)+' · '+Math.round(l.h)+'%';
+  return `<div class=bulb><div class=bh><input value="${esc(c?c.name:'')}" maxlength=15 placeholder="Name, e.g. Bedroom" aria-label="Sensor name" oninput="snName('${mac}',this.value)"><b style=white-space:nowrap>${val}</b>${c?`<button class=x onclick="snDel('${mac}')" aria-label="Forget this sensor">&#10005;</button>`:''}</div>
+  <p class=hint>${mac}${l&&l.fw?' · firmware '+(l.fw/100).toFixed(2):''} · ${st}</p>
+  <div class=sw style=margin-top:6px><div class=l><b>On the display</b></div><button class="tg${c&&c.disp?' on':''}" onclick="snDisp('${mac}')" aria-label="Show on the display"></button></div>
+  ${o?`<p class=hint>Update: ${OTAT[o.p]||''}${o.p==2?' '+o.pct+'%':''}${o.p==4?' — '+(OTAE[o.err]||'error '+o.err):''}</p>`+(o.p==4?'':`<div class=pb><i style="width:${o.p==3?100:o.p==2?Math.max(3,o.pct):2}%"></i></div>`):''}
+  ${l&&l.fw?`<button class="btn w" style=margin-top:10px onclick="otaGo(['${mac}'])">Update this sensor</button>`:''}</div>`}).join(''):'<div class=empty style=padding:8px>No sensor heard yet.</div>';
+ let m=S.tempSensor||'',nm=x=>(scfg(x)||{}).name||'Sensor '+x,o=[['','Automatic — a room sensor if there is one'],['board','Board sensor only']].concat(A.map(a=>[(a.c||a.l).mac,nm((a.c||a.l).mac)]));
+ if(m&&!o.some(x=>x[0]==m))o.push([m,nm(m)+' (not heard)']);
+ if(document.activeElement!=$('tsrc'))$('tsrc').innerHTML=o.map(x=>`<option value="${esc(x[0])}"${x[0]==m?' selected':''}>${esc(x[1])}</option>`).join('');
+ $('shum').classList.toggle('on',!!S.showHum);if(document.activeElement!=$('otaU'))$('otaU').value=S.otaUrl||''}
+function snName(m,v){let c=scfg(m,1);if(!c)return;c.name=v;dirty();renderDev()}
+function snDisp(m){let c=scfg(m,1);if(!c)return;
+ if(c.disp)c.disp=0;else{let k=[1,2,3,4].find(k=>!S.sens.some(x=>x.disp==k));if(!k){toast('The display can show 4 sensors');return}
+  c.disp=k;let p=view<2?view:0;S.layout[p][7+k][3]=1;toast('Added to page '+(p+1)+' — place it on the Display tab')}
+ dirty();renderSens();renderDev()}
+function snDel(m){if(!confirm('Forget this sensor? If it is still sending, it shows up again without its name.'))return;S.sens=S.sens.filter(x=>x.mac!=m);dirty();renderSens();renderDev()}
 $('tsrc').onchange=e=>{S.tempSensor=e.target.value;dirty();renderSens();renderTemp();renderDev()};
 $('shum').onclick=()=>{S.showHum=S.showHum?0:1;dirty();renderSens();renderTemp();renderDev()};
-async function loadSens(){try{SENS=await(await fetch('/api/sensors')).json()}catch(e){}renderSens();renderTemp();renderDev()}
+$('otaU').oninput=e=>{S.otaUrl=e.target.value.trim()};
+async function otaGo(macs){let u=$('otaU').value.trim();if(!/^http:\/\/\S+$/.test(u)){toast('Type the file address first, starting with http://');$('otaU').focus();return}
+ if(!macs.length){toast('No sensor to update');return}
+ if(!confirm('Update '+(macs.length>1?macs.length+' sensors':'this sensor')+' from\n'+u+' ?\n\nAlfred sends your Wi-Fi name and password to the sensor, encrypted.'))return;
+ let bad='';for(let m of macs){try{let r=await post('/api/sensor/ota',{mac:m,url:u});if(!r.ok)bad=await r.text()}catch(e){bad='Alfred is not reachable'}}
+ toast(bad||'Update started');live()}
+function otaAll(){otaGo(SENS.filter(x=>x.fw&&x.ago<300).map(x=>x.mac))}
+
+/* ---- live refresh: sensors, counters and "last done" times change by themselves, no reload ---- */
+let LIVE='',liveN=0;
+async function live(){if(document.hidden)return;let t;try{t=await(await fetch('/api/live')).text()}catch(e){return}
+ if(t==LIVE)return;LIVE=t;let j;try{j=JSON.parse(t)}catch(e){return}
+ SENS=j.sensors||[];TRAW=j.tempRaw==undefined?null:+j.tempRaw;
+ (j.rem||[]).forEach(a=>{let r=S.reminders.find(r=>r.id==a[0]);if(r){r.lastFire=a[1];r.lastDone=a[2]}});
+ (j.cnt||[]).forEach(a=>{let c=S.counters.find(c=>c.id==a[0]);if(c){c.today=a[1];c.last=a[2]}});
+ if(!$('sens').contains(document.activeElement))renderSens();
+ if(tab==1){renderTemp();if(!drag)renderDev()}
+ if(tab==0&&cur<0&&ccur<0){renderRems();renderCnts()}}
+setInterval(()=>{if(++liveN%3==0||otaBusy())live()},1000);
 
 /* ---- automation / IoT: WiZ bulbs. A reminder keeps its bulbs as a bit mask of this list ---- */
 let BST=[],FOUND=null,BCTL=[];
@@ -683,7 +739,8 @@ async function load(){let s=await(await fetch('/api/state')).json();SENS=s.senso
  SOUNDS=s.sounds||[];ICONS=s.icons||[];IMAGES=s.images||[];
  S={reminders:(s.reminders||[]).map(r=>({h:r.h,m:r.m,name:r.name||'',sound:r.sound||'',icon:r.icon||'',rep:r.rep||0,until:r.until==undefined?-1:r.until,snd:r.snd||0,wait:r.wait==undefined?1:r.wait,secs:r.secs||s.autoSecs||30,vol:r.vol==undefined?90:r.vol,bulbs:r.bulbs||0,bact:r.bact||0,bmin:r.bmin||0,bmode:r.bmode||0,bcol:r.bcol==undefined?0xFFB446:r.bcol,btemp:r.btemp||2700,bdim:r.bdim||0,id:r.id||0,btn:r.btn||0,lastFire:r.lastFire||0,lastDone:r.lastDone||0})),
   btns:(s.btns||[]).map(b=>({name:b.name||'',mac:b.mac||''})),counters:(s.counters||[]).map(c=>({id:c.id||0,name:c.name||'',btn:c.btn||0,today:c.today||0,last:c.last||0})),
-  tempSensor:s.tempSensor||'',showHum:s.showHum==undefined?1:s.showHum,wizKey:s.wizKey||'',bulbs:(s.bulbs||[]).map(b=>({name:b.name||'',ip:b.ip||'',mac:b.mac||''})),
+  tempSensor:s.tempSensor||'',showHum:s.showHum==undefined?1:s.showHum,pageSecs:s.pageSecs||0,otaUrl:s.otaUrl||'',
+  sens:(s.sens||[]).map(c=>({name:c.name||'',mac:String(c.mac||'').toLowerCase().replace(/[^0-9a-f]/g,''),disp:c.disp||0})).filter(c=>c.mac.length==12),wizKey:s.wizKey||'',bulbs:(s.bulbs||[]).map(b=>({name:b.name||'',ip:b.ip||'',mac:b.mac||''})),
   power:s.power||[],tapG:s.tapG||0.45,ringSecs:s.ringSecs||10,battOff:s.battOff==undefined?10:s.battOff,battDeep:s.battDeep||0,
   wifiMode:s.wifiMode||0,wakeMode:s.wakeMode||0,theme:s.theme||0,doorbell:s.doorbell||0,autoSecs:s.autoSecs||30,
   hdr:s.hdr==undefined?'UP NEXT':s.hdr,volume:s.volume==undefined?90:s.volume,tempOfs:s.tempOfs||0,tempUnit:s.tempUnit||0,
@@ -698,20 +755,58 @@ load().catch(()=>toast('Could not reach the device'));
 </script></body></html>)HTML";
 
 // ------------------------------ handlers ------------------------------
-// room sensors heard over ESP-NOW: [{mac, t (C), h (%), ago (s)}]
+// room sensors heard over ESP-NOW: [{mac, t (C), h (%), ago (s), fw, nr (alive but no DHT11 reading), ota:{p,pct,err}}]
 static void sensorsJson(JsonArray a) {
   SensorReading s[MAX_SENSORS];
   int n = espnow_sensors(s, MAX_SENSORS);
+  uint32_t now = millis();
   for (int i = 0; i < n; i++) {
     char m[13];
     snprintf(m, sizeof(m), "%02x%02x%02x%02x%02x%02x", s[i].mac[0], s[i].mac[1], s[i].mac[2], s[i].mac[3], s[i].mac[4], s[i].mac[5]);
     JsonObject o = a.add<JsonObject>();
-    o["mac"] = m; o["t"] = s[i].t10 / 10.0f; o["h"] = s[i].h10 / 10.0f; o["ago"] = (millis() - s[i].at) / 1000;
+    bool nr = s[i].t10 == SENSOR_NO_READING;
+    o["mac"] = m; o["t"] = nr ? 0.0f : s[i].t10 / 10.0f; o["h"] = s[i].h10 / 10.0f; o["ago"] = (now - s[i].at) / 1000;
+    if (nr) o["nr"] = 1;
+    if (s[i].fw) o["fw"] = s[i].fw;
+    if (s[i].otaPhase && now - s[i].otaAt < 600000UL) {       // an update, shown for 10 minutes after its last news
+      JsonObject t = o["ota"].to<JsonObject>();
+      t["p"] = s[i].otaPhase; t["pct"] = s[i].otaPct; t["err"] = s[i].otaErr;
+    }
   }
 }
-static void handleSensors() {
-  JsonDocument doc; sensorsJson(doc.to<JsonArray>());
+
+// Everything on the page that changes by itself; the page polls this every few seconds.
+static void handleLive() {
+  JsonDocument doc;
+  sensorsJson(doc["sensors"].to<JsonArray>());
+  float traw = boardTempRaw();
+  if (!isnan(traw)) doc["tempRaw"] = serialized(String(traw, 1));
+  JsonArray rem = doc["rem"].to<JsonArray>();               // [id, last rang, last done]
+  for (int i = 0; i < g_scheduleCount; i++) {
+    JsonArray e = rem.add<JsonArray>();
+    e.add(g_schedule[i].id); e.add(hist_last(g_schedule[i].id, H_FIRED)); e.add(hist_last(g_schedule[i].id, H_DONE));
+  }
+  JsonArray cnt = doc["cnt"].to<JsonArray>();               // [id, presses today, last press]
+  uint32_t day0 = hist_today_start();
+  for (int i = 0; i < g_counterCount; i++) {
+    JsonArray e = cnt.add<JsonArray>();
+    e.add(g_counters[i].id); e.add(hist_count_since(g_counters[i].id, H_COUNT, day0)); e.add(hist_last(g_counters[i].id, H_COUNT));
+  }
   String out; serializeJson(doc, out); server.send(200, "application/json", out);
+}
+
+// {mac, url}: tell that sensor to update itself from the .bin at url
+static void handleSensorOta() {
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain"))) { server.send(400, "text/plain", "bad json"); return; }
+  const char *mac = doc["mac"] | "", *url = doc["url"] | "";
+  if (strncmp(url, "http://", 7) != 0) { server.send(400, "text/plain", "The address must start with http://"); return; }
+  if (!espnow_ota_start(mac, url)) {
+    server.send(400, "text/plain", "Could not start: the sensor is not known, or the Wi-Fi details and address are too long");
+    return;
+  }
+  if (strcmp(g_otaUrl, url)) { strncpy(g_otaUrl, url, sizeof(g_otaUrl) - 1); g_otaUrl[sizeof(g_otaUrl) - 1] = 0; schedule_save(); }
+  server.send(200, "text/plain", "ok");
 }
 
 static void handleRoot() { server.send_P(200, "text/html; charset=utf-8", PAGE); }
@@ -759,6 +854,8 @@ static void handleState() {
   bulbs_to_json(doc["bulbs"].to<JsonArray>());
   doc["wizKey"] = g_wizKey;
   doc["tempSensor"] = g_tempSensor; doc["showHum"] = g_showHum;
+  doc["pageSecs"] = g_pageSecs; doc["otaUrl"] = g_otaUrl;
+  sens_to_json(doc["sens"].to<JsonArray>());
   sensorsJson(doc["sensors"].to<JsonArray>());
   btns_to_json(doc["btns"].to<JsonArray>());
   JsonArray cn = doc["counters"].to<JsonArray>();
@@ -819,6 +916,9 @@ static void handleSave() {
 
   if (doc["tempSensor"].is<const char *>()) { strncpy(g_tempSensor, doc["tempSensor"] | "", sizeof(g_tempSensor) - 1); g_tempSensor[sizeof(g_tempSensor) - 1] = 0; }
   if (!doc["showHum"].isNull()) g_showHum = doc["showHum"].as<int>() ? 1 : 0;
+  if (!doc["pageSecs"].isNull()) { g_pageSecs = doc["pageSecs"].as<int>(); if (g_pageSecs < 0) g_pageSecs = 0; if (g_pageSecs > 3600) g_pageSecs = 3600; if (g_pageSecs == 1) g_pageSecs = 2; }
+  sens_from_json(doc["sens"]);
+  if (doc["otaUrl"].is<const char *>()) { strncpy(g_otaUrl, doc["otaUrl"] | "", sizeof(g_otaUrl) - 1); g_otaUrl[sizeof(g_otaUrl) - 1] = 0; }
   btns_from_json(doc["btns"]);
   counters_from_json(doc["counters"]);
   ids_fix();
@@ -947,7 +1047,8 @@ void webconfig_begin() {
   server.on("/api/history", HTTP_GET, handleHistory);
   server.on("/api/btn/heard", HTTP_GET, handleBtnHeard);
   server.on("/api/count", HTTP_POST, handleCount);
-  server.on("/api/sensors", HTTP_GET, handleSensors);
+  server.on("/api/live", HTTP_GET, handleLive);
+  server.on("/api/sensor/ota", HTTP_POST, handleSensorOta);
   server.on("/api/upload", HTTP_POST, []() { server.send(200, "text/plain", "ok"); }, handleUpload);
   server.begin();
   Serial.print("[web] config server at http://");
