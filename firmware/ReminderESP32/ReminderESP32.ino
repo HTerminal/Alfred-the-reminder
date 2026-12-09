@@ -357,8 +357,9 @@ static void updateTemperature() {
   s_tempC = isnan(s_tempC) ? c : s_tempC * 0.8f + c * 0.2f;      // smooth out the jitter
   float shown = s_tempC + g_tempOffset;
   int hum = -1;
-  SensorReading sr;                                   // a room sensor (ESP-01S + DHT11) beats the warm board sensor
-  if (strcmp(g_tempSensor, "board") && espnow_sensor_pick(g_tempSensor, &sr)) {
+  SensorReading sr;                                   // the board sensor is shown only when it is chosen on the web page
+  if (strcmp(g_tempSensor, "board")) {
+    if (!espnow_sensor_pick(g_tempSensor, &sr)) { ui_update_temp("NA"); return; }   // no live room sensor: say so, never a made-up number
     shown = sr.t10 / 10.0f;
     hum = (sr.h10 + 5) / 10;
   }
@@ -380,7 +381,7 @@ static void updateSensors() {
     char buf[48];
     int n = g_sens[i].name[0] ? snprintf(buf, sizeof(buf), "%s  ", g_sens[i].name) : 0;
     SensorReading sr;
-    if (!espnow_sensor_pick(g_sens[i].mac, &sr)) snprintf(buf + n, sizeof(buf) - n, "--");
+    if (!espnow_sensor_pick(g_sens[i].mac, &sr)) snprintf(buf + n, sizeof(buf) - n, "NA");
     else {
       float c = sr.t10 / 10.0f;
       if (g_tempUnit) n += snprintf(buf + n, sizeof(buf) - n, "%.0f\xC2\xB0" "F", c * 9.0f / 5.0f + 32.0f);

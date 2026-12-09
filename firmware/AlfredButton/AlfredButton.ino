@@ -18,6 +18,13 @@
 //  COLD_AWAKE_MS so USB stays connected and it can be re-flashed. Once it
 //  is asleep, hold BOOT while plugging in USB to flash it again.
 //
+//  BOOT-button test mode (USE_BOOT_BUTTON 1, the default for now): the
+//  on-board BOOT button (GPIO9, pressed = LOW) is the button, so no wiring
+//  is needed. GPIO9 cannot wake the chip from deep sleep, so in this mode
+//  the board stays AWAKE and must be powered from USB - not for batteries.
+//  Set USE_BOOT_BUTTON to 0 for the wired, deep-sleeping battery button.
+//
+//  ESP32-C3-MINI-1 boards: flash_alfred_button.bat COM9 esp32c3:CDCOnBoot=cdc
 //  Flash with:  esp32:esp32:XIAO_ESP32C3      (firmware\flash_alfred_button.bat COM9)
 // =====================================================================
 #include <Arduino.h>
@@ -28,6 +35,8 @@
 #include <esp_random.h>
 #include <driver/gpio.h>
 
+#define USE_BOOT_BUTTON 1             // 1 = use the on-board BOOT button, stay awake (USB power)
+#define BOOT_GPIO      9              // BOOT button on every ESP32-C3 board, ACTIVE-LOW
 #define WAKE_GPIO      4              // deep-sleep-wake capable pin, ACTIVE-HIGH
 #define BUTTON_MAGIC   0xA1F4ED01UL   // must match BUTTON_MAGIC in the display's config.h
 #define SEND_ROUNDS    2              // times the packet is sent across all channels
@@ -85,6 +94,27 @@ static void deepSleep() {
 }
 
 void setup() {
+#if USE_BOOT_BUTTON
+  Serial.begin(115200);
+  delay(400);
+  pinMode(BOOT_GPIO, INPUT_PULLUP);
+  bool ok = radioBegin();
+  Serial.println();
+  Serial.println("[button] AlfredButton - BOOT-button mode (always awake)");
+  Serial.print("[button] MAC address: ");
+  Serial.println(WiFi.macAddress());
+  Serial.println("[button] On Alfred's web page: Automation -> Buttons -> Search, then press BOOT.");
+  bool bootDown = false;
+  for (;;) {
+    bool down = digitalRead(BOOT_GPIO) == LOW;
+    if (down && !bootDown) {
+      Serial.println("[button] pressed -> sending");
+      if (ok) sendPress();
+    }
+    bootDown = down;
+    delay(30);                                        // also debounces the contact
+  }
+#endif
   bool pressed = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
 
   if (pressed) {                                      // the normal, battery path: send and sleep

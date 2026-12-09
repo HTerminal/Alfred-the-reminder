@@ -3,6 +3,16 @@
 All notable changes to **Alfred — the reminder** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] — 2026-12-09
+
+### Changed
+- **No more stand-in temperature.** With the temperature source on *Automatic* or a
+  named room sensor, the display now shows **NA** when that sensor is not live
+  (silent for 5 minutes, or its DHT11 is not answering). Before, it quietly fell
+  back to the thermometer inside Alfred. Pick *Board sensor* to show that one.
+- `AlfredButton`: `USE_BOOT_BUTTON` mode uses the on-board BOOT button (GPIO9) and
+  stays awake, for trying a button on USB power without wiring.
+
 ## [2.0.0] — 2026-12-09
 
 ### Added

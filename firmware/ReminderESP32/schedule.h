@@ -59,7 +59,7 @@ void sens_from_json(JsonVariant v);
 extern int      g_doorbellMode;  // 0 = ring + show; 1 = show only (silent); 2 = doorbell off entirely
 extern int      g_volume;        // doorbell / default volume, 0..100
 extern float    g_tempOffset;    // added to the board sensor's reading (deg C) to approximate room temperature
-extern char     g_tempSensor[13]; // temperature source: "" = a room sensor when one is heard, else the board; "board"; or a sensor's MAC
+extern char     g_tempSensor[13]; // temperature source: "" = the freshest live room sensor (NA when none); "board"; or a sensor's MAC
 extern int      g_showHum;       // 1 = add the room sensor's humidity after the temperature
 extern int      g_tempUnit;      // 0 = Celsius, 1 = Fahrenheit
 extern int      g_autoHideSecs;  // reminders with wait=0 leave the screen after this many seconds

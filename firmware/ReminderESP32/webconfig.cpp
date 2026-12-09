@@ -487,10 +487,10 @@ $('eWait').onclick=()=>{let r=S.reminders[cur];if(r){r.wait=r.wait?0:1;dirty();s
 let TRAW=null;
 let SENS=[];
 function curSens(){let m=S.tempSensor;if(m=='board')return null;let f=SENS.filter(x=>x.ago<300&&!x.nr);return (m?f.find(x=>x.mac==m):f.sort((a,b)=>a.ago-b.ago)[0])||null}
-function tempTxt(){let cs=curSens();if(cs)return (S.tempUnit?Math.round(cs.t*9/5+32)+'°F':cs.t.toFixed(1)+'°C')+(S.showHum?'  '+Math.round(cs.h)+'%':'');
+function tempTxt(){let cs=curSens();if(!cs&&S.tempSensor!='board')return 'NA';if(cs)return (S.tempUnit?Math.round(cs.t*9/5+32)+'°F':cs.t.toFixed(1)+'°C')+(S.showHum?'  '+Math.round(cs.h)+'%':'');
  if(TRAW==null)return '';let c=TRAW+(S.tempOfs||0);return S.tempUnit?Math.round(c*9/5+32)+'°F':c.toFixed(1)+'°C'}
 function renderTemp(){seg($('tunit'),S.tempUnit||0);if(document.activeElement!=$('tofs'))$('tofs').value=S.tempOfs||0;
- $('tnow').textContent=curSens()?'Using the room sensor — the display shows '+tempTxt()+'. The correction below only applies to the board sensor.':TRAW==null?'No reading from the device yet.':'Board sensor reads '+TRAW.toFixed(1)+'°C now · the display shows '+tempTxt()}
+ $('tnow').textContent=curSens()?'Using the room sensor — the display shows '+tempTxt()+'. The correction below only applies to the board sensor.':S.tempSensor!='board'?'No room sensor is live, so the display shows NA. Choose "Board sensor" under Automation → Room sensors to show the thermometer inside Alfred instead.':TRAW==null?'No reading from the device yet.':'Board sensor reads '+TRAW.toFixed(1)+'°C now · the display shows '+tempTxt()}
 function calTemp(){if(TRAW==null){toast('No reading from the device yet');return}
  let v=parseFloat(prompt('What is the real room temperature right now, in °C?'));if(isNaN(v))return;
  S.tempOfs=Math.max(-30,Math.min(30,Math.round((v-TRAW)*10)/10));dirty();renderTemp();renderDev()}
@@ -510,7 +510,7 @@ const fmtT=c=>S.tempUnit?Math.round(c*9/5+32)+'°F':c.toFixed(1)+'°C';
 const slotS=k=>(S.sens||[]).find(x=>x.disp==k+1);
 const items=()=>view==2?[2,3,4,5]:[0,1,2,3,4,5,6,7].concat([0,1,2,3].filter(slotS).map(k=>8+k));
 const elName=i=>view==2?ALN[i]:i<8?ELN[i]:'Sensor · '+(slotS(i-8).name||slotS(i-8).mac);
-function sensTxt(c){let x=SENS.find(v=>v.mac==c.mac&&v.ago<300&&!v.nr);return (c.name?c.name+'  ':'')+(x?fmtT(x.t)+(S.showHum?'  '+Math.round(x.h)+'%':''):'--')}
+function sensTxt(c){let x=SENS.find(v=>v.mac==c.mac&&v.ago<300&&!v.nr);return (c.name?c.name+'  ':'')+(x?fmtT(x.t)+(S.showHum?'  '+Math.round(x.h)+'%':''):'NA')}
 function timeEl(e,d,ap){let b=e[2]>=36;return `${d}<i style="font-size:${b?20:14}px;margin-left:${b?6:4}px;bottom:${b?Math.floor(e[2]/5):Math.floor(e[2]/12)}px">${ap}</i>`}
 function renderDev(){let L=lay(),h='',IT=items();if(!IT.includes(sel))sel=IT[0];
  const el=(i,cls,st,inner)=>L[i][3]?`<div class="el ${cls}${i==sel?' sel':''}" data-i=${i} style="left:${L[i][0]}px;top:${L[i][1]}px;${st}">${inner}</div>`:'';
@@ -661,7 +661,7 @@ function renderSens(){let A=S.sens.map(c=>({c:c,l:SENS.find(x=>x.mac==c.mac)}));
   <div class=sw style=margin-top:6px><div class=l><b>On the display</b></div><button class="tg${c&&c.disp?' on':''}" onclick="snDisp('${mac}')" aria-label="Show on the display"></button></div>
   ${o?`<p class=hint>Update: ${OTAT[o.p]||''}${o.p==2?' '+o.pct+'%':''}${o.p==4?' — '+(OTAE[o.err]||'error '+o.err):''}</p>`+(o.p==4?'':`<div class=pb><i style="width:${o.p==3?100:o.p==2?Math.max(3,o.pct):2}%"></i></div>`):''}
   ${l&&l.fw?`<button class="btn w" style=margin-top:10px onclick="otaGo(['${mac}'])">Update this sensor</button>`:''}</div>`}).join(''):'<div class=empty style=padding:8px>No sensor heard yet.</div>';
- let m=S.tempSensor||'',nm=x=>(scfg(x)||{}).name||'Sensor '+x,o=[['','Automatic — a room sensor if there is one'],['board','Board sensor only']].concat(A.map(a=>[(a.c||a.l).mac,nm((a.c||a.l).mac)]));
+ let m=S.tempSensor||'',nm=x=>(scfg(x)||{}).name||'Sensor '+x,o=[['','Automatic — the freshest room sensor (NA when none is live)'],['board','Board sensor (inside Alfred, runs warm)']].concat(A.map(a=>[(a.c||a.l).mac,nm((a.c||a.l).mac)]));
  if(m&&!o.some(x=>x[0]==m))o.push([m,nm(m)+' (not heard)']);
  if(document.activeElement!=$('tsrc'))$('tsrc').innerHTML=o.map(x=>`<option value="${esc(x[0])}"${x[0]==m?' selected':''}>${esc(x[1])}</option>`).join('');
  $('shum').classList.toggle('on',!!S.showHum);if(document.activeElement!=$('otaU'))$('otaU').value=S.otaUrl||''}
