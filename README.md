@@ -303,6 +303,8 @@ You can run up to 8 of them.
   arduino-cli compile --fqbn esp8266:esp8266:generic firmware\AlfredSensor
   arduino-cli upload  --fqbn esp8266:esp8266:generic -p COM8 firmware\AlfredSensor
   ```
+- To flash several, run `firmwarelash_alfred_sensor.bat COM8`: it compiles once, then
+  flashes one ESP‑01S after another — plug in the next and press a key.
 - Plug the ESP‑01S into the DHT11 board and power it (5 V, or one Li‑ion cell). It
   sends a reading over ESP‑NOW every 30 seconds — no Wi‑Fi password, no pairing.
 - On the web page, **Automation → Room sensors** lists every sensor heard, live.
