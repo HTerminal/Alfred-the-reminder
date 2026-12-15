@@ -1,0 +1,66 @@
+# ESP-01S + DHT11 that reports to Home Assistant (ESPHome) AND to Alfred (ESP-NOW).
+# Needs secrets.yaml next to it (copy secrets.example.yaml).
+#   esphome compile room-sensor.yaml
+esphome:
+  name: room-sensor
+  friendly_name: Room Sensor
+  includes:
+    - alfred_now.h
+
+esp8266:
+  board: esp01_1m
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_key
+  reboot_timeout: 0s          # keep serving Alfred when Home Assistant is down
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# No Wi-Fi stored here: join the "Room Sensor Setup" network once and choose your Wi-Fi.
+wifi:
+  ap:
+    ssid: "Room Sensor Setup"
+    password: !secret ap_password
+
+captive_portal:
+
+sensor:
+  - platform: dht
+    model: DHT11
+    pin:
+      number: GPIO2
+      mode:
+        input: true
+        pullup: true
+    update_interval: 30s
+    temperature:
+      name: Temperature
+      id: room_temp
+      force_update: true      # report every reading, so "stopped reporting" rules work
+    humidity:
+      name: Humidity
+      id: room_hum
+      force_update: true
+      on_value:               # published right after the temperature
+        - lambda: alfred::set_reading(id(room_temp).state, x);
+        - script.execute: tell_alfred
+
+script:
+  - id: tell_alfred
+    mode: restart
+    then:
+      - repeat:
+          count: 3
+          then:
+            - if:
+                condition:
+                  lambda: return !alfred::answered;
+                then:
+                  - lambda: alfred::send();
+                  - delay: 150ms
+      - lambda: alfred::report();
