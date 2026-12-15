@@ -1,0 +1,17 @@
+# Second room sensor: the same firmware as room-sensor.yaml with its own name and key.
+# For another one, copy this file and change the 2s (and add api_key_3 and ap_password_3 to secrets.yaml).
+packages:
+  base: !include room-sensor.yaml
+
+esphome:
+  name: room-sensor-2
+  friendly_name: Room Sensor 2
+
+api:
+  encryption:
+    key: !secret api_key_2
+
+wifi:
+  ap:
+    ssid: "Room Sensor 2 Setup"
+    password: !secret ap_password_2
