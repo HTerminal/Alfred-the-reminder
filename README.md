@@ -332,6 +332,15 @@ wired to RST to wake up, and picks up an update at its next reading.
 
 ---
 
+### Home Assistant as well
+
+`firmware/AlfredSensorHA` is an [ESPHome](https://esphome.io) version of the same sensor: it
+reports to Home Assistant over Wi-Fi **and** to Alfred over ESP-NOW. Copy
+`secrets.example.yaml` to `secrets.yaml`, fill it in, then run `esphome compile room-sensor.yaml`.
+After flashing, join the **Room Sensor Setup** network once to choose your Wi-Fi. Use the same
+access point as Alfred, because both must be on the same channel. Update it with ESPHome, not
+from Alfred's page.
+
 ## 🔔 Doorbell system (ESP‑NOW)
 
 A **second ESP** acts as a wireless doorbell button. When pressed it broadcasts a tiny
